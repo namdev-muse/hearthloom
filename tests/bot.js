@@ -1,4 +1,4 @@
-// Hearthloom v0.1.0 — bot harness (anti-slop gates).
+// Hearthloom v0.2.0 — bot harness (anti-slop gates).
 // Run: node tests/bot.js
 //
 // Gates:
@@ -161,7 +161,7 @@ function randomRun(cloth, seed) {
   let guard = 0;
   while (run.phase === 'playing' && guard++ < 200) {
     const a = Math.floor(rng() * 8);
-    if (a < 4) toggle(run, a);
+    if (a < 4) toggle(run, Math.floor(rng() * cloth.cols));
     else if (a < 7) throwShuttle(run, WEFTS[a - 4]);
     else unpick(run);
   }
@@ -201,7 +201,7 @@ for (const cloth of CLOTHS) {
       greedy.phase === 'won' && greedy.turns === cloth.par,
       `phase=${greedy.phase} turns=${greedy.turns}`);
   } else {
-    check(`cloth ${cloth.id}: greedy bot FAILS (${cloth.id === 2 ? 'dye trap' : 'linked pair'})`,
+    check(`cloth ${cloth.id}: greedy bot FAILS (dye trap / linked pair / warp-colour lie)`,
       greedy.phase === 'lost', `phase=${greedy.phase} turns=${greedy.turns}`);
   }
 

@@ -1,7 +1,7 @@
-// Hearthloom v0.1.0 — size sweep screenshots.
+// Hearthloom v0.2.0 — size sweep screenshots.
 // Serves the game dir over local HTTP and captures the menu + gameplay at
 // 1280x720, 2560x1080 and 1080x2340 (portrait), plus mid-play, complete,
-// cloth 2, cloth 3 and fail states at 1280x720. Inspect every shot by
+// cloth 2, cloth 3, cloth 12 and fail states at 1280x720. Inspect every shot by
 // eye: no clipped or overlapping elements, no cut-off text, HUD fits.
 // The 1280x720 menu + gameplay shots are also copied to
 // docs/screenshots/ for the README.
@@ -162,6 +162,24 @@ try {
   await page.screenshot({ timeout: 300000, path: path.join(SHOTS_DIR, 'cloth3-1280x720.png') });
   console.log('size-sweep: cloth 3 shot captured');
 
+  // Cloth 12: the master cloth, mid-solve (two treadle pairs, 8 rows).
+  await page.goto(`http://127.0.0.1:${port}/?loom=12`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.waitForFunction(() => window.__hearthloom.state.phase === 'playing', null, { timeout: 5000 });
+  await page.evaluate(() => window.__hearthloom.toggle(0));
+  await page.evaluate(() => window.__hearthloom.toggle(4));
+  await page.evaluate(() => window.__hearthloom.throwShuttle('madder'));
+  await page.waitForFunction(() => !window.__hearthloom.feel().throwing, null, { timeout: 10000 });
+  // Row 1 wants mask 001100: drop both treadle pairs, raise threads 2-3.
+  await page.evaluate(() => window.__hearthloom.toggle(0));
+  await page.evaluate(() => window.__hearthloom.toggle(4));
+  await page.evaluate(() => window.__hearthloom.toggle(2));
+  await page.evaluate(() => window.__hearthloom.toggle(3));
+  await page.evaluate(() => window.__hearthloom.throwShuttle('indigo'));
+  await page.waitForFunction(() => !window.__hearthloom.feel().throwing, null, { timeout: 10000 });
+  await page.waitForTimeout(400);
+  await page.screenshot({ timeout: 300000, path: path.join(SHOTS_DIR, 'cloth12-1280x720.png') });
+  console.log('size-sweep: cloth 12 shot captured');
+
   // Fail state: waste the whole budget on cloth 1.
   await page.goto(`http://127.0.0.1:${port}/?loom=1`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForFunction(() => window.__hearthloom.state.phase === 'playing', null, { timeout: 5000 });
@@ -172,7 +190,7 @@ try {
   console.log('size-sweep: fail shot captured');
   await context.close();
 
-  for (const name of ['menu-1280x720.png', 'gameplay-1280x720.png', 'midplay-1280x720.png', 'complete-1280x720.png', 'cloth3-1280x720.png', 'fail-1280x720.png']) {
+  for (const name of ['menu-1280x720.png', 'gameplay-1280x720.png', 'midplay-1280x720.png', 'complete-1280x720.png', 'cloth3-1280x720.png', 'cloth12-1280x720.png', 'fail-1280x720.png']) {
     fs.copyFileSync(path.join(SHOTS_DIR, name), path.join(DOCS_DIR, name));
   }
   console.log(`size-sweep: docs copies written to ${DOCS_DIR}`);

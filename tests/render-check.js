@@ -1,17 +1,17 @@
-// Hearthloom v0.1.0 — headless browser render check.
+// Hearthloom v0.2.0 — headless browser render check.
 // Serves the game dir over local HTTP, loads it in a headless browser, and
 // asserts the game, by hook and by eye:
 //   - the menu renders over a LIVE demo (the solver weaves cloth 1
 //     behind the menu — the shed changes and rows land), with no
 //     version/engine text anywhere the player can see, one clear
-//     primary Play action, and 3 cloth cards
+//     primary Play action, and 12 cloth cards
 //   - Play starts cloth 1 with the HUD + dye pots + shuttle button;
 //     toggling moves a thread ON SCREEN (screen-space asserted)
 //   - the autopilot (decision bot) clears cloth 1, the complete
 //     screen shows, the best score + rank are saved, cloth 2 unlocks
 //   - pause focuses Resume; Enter resumes; keyboard 1 toggles a thread
-//   - ?loom=2 / ?loom=3 jump straight into those cloths (the playtest
-//     path); cloth 3 is the last cloth
+//   - ?loom=2 / ?loom=3 / ?loom=12 jump straight into those cloths (the playtest
+//     path); cloth 12 is the last cloth
 //   - feel bundles fire (toggle/throw/weave/fault/unpick/clear/fail/
 //     denied counters); a linked-follower toggle, an empty-pot throw
 //     and an unpick with nothing woven name their reasons; the HUD
@@ -113,10 +113,10 @@ try {
     const b = document.getElementById('btn-play');
     return b && !b.classList.contains('hidden') && b.textContent.includes('Play');
   }));
-  check('no version text on the player-facing menu', !/v0\.1\.0|0\.1\.0/.test(menuText), menuText.slice(0, 200));
+  check('no version text on the player-facing menu', !/v0\.2\.0|0\.2\.0/.test(menuText), menuText.slice(0, 200));
   check('no engine text on the player-facing menu', !/three\.js|canvas 2d|webgl/i.test(menuText));
-  check('menu lists 3 cloths', await page.evaluate(() => window.__hearthloom.cloths().length === 3));
-  check('hook reports version 0.1.0', await page.evaluate(() => window.__hearthloom.version === '0.1.0'));
+  check('menu lists 12 cloths', await page.evaluate(() => window.__hearthloom.cloths().length === 12));
+  check('hook reports version 0.2.0', await page.evaluate(() => window.__hearthloom.version === '0.2.0'));
   const demo1 = await page.evaluate(() => window.__hearthloom.info());
   check('live demo exists behind the menu', demo1.rowsTotal === 3 && demo1.clothId === 1, JSON.stringify(demo1));
   await page.waitForTimeout(4500);
@@ -131,8 +131,8 @@ try {
   await page.click('#btn-cloths');
   await page.waitForFunction(() => !document.getElementById('cloths').classList.contains('hidden'), null, { timeout: 5000 });
   await page.waitForTimeout(2500);
-  check('cloth select shows 3 cloth cards', await page.evaluate(() => document.querySelectorAll('#cloth-grid .level-card').length === 3));
-  check('cloth 1 unlocked, cloths 2-3 locked on a fresh save', await page.evaluate(() => {
+  check('cloth select shows 12 cloth cards', await page.evaluate(() => document.querySelectorAll('#cloth-grid .level-card').length === 12));
+  check('cloth 1 unlocked, cloths 2-12 locked on a fresh save', await page.evaluate(() => {
     const cards = [...document.querySelectorAll('#cloth-grid .level-card')];
     return !cards[0].disabled && cards.slice(1).every((c) => c.disabled);
   }));
@@ -317,12 +317,37 @@ try {
   await page4.evaluate(() => window.__hearthloom.autopilot(true));
   await page4.waitForFunction(() => window.__hearthloom.state.phase === 'complete', null, { timeout: 120000 });
   check('autopilot clears cloth 3 (the linked pair)', await page4.evaluate(() => window.__hearthloom.state.won === true));
-  check('last-cloth complete screen hides Next, titles All Cloths Woven', await page4.evaluate(() =>
-    document.getElementById('btn-next').classList.contains('hidden') &&
-    document.getElementById('complete-title').textContent === 'All Cloths Woven'));
+  check('mid-game complete screen shows Next, titles Cloth Complete', await page4.evaluate(() =>
+    !document.getElementById('btn-next').classList.contains('hidden') &&
+    document.getElementById('complete-title').textContent === 'Cloth Complete'));
   await page4.screenshot({ timeout: 300000, path: path.join(SHOTS_DIR, 'cloth3-1280x720.png') });
   console.log('render-check: cloth 3 shot captured');
   await context4.close();
+
+  // --- ?loom=12 playtest path (last cloth) -------------------------------
+  const context5 = await browser.newContext({ viewport: { width: 1280, height: 720 }, timezoneId: 'Asia/Bangkok' });
+  const page5 = await context5.newPage();
+  page5.on('console', (msg) => { if (msg.type() === 'error') errors.push(`cloth12 console: ${msg.text()}`); });
+  page5.on('pageerror', (err) => errors.push(`cloth12 pageerror: ${String(err)}`));
+  await page5.goto(`http://127.0.0.1:${port}/?loom=12`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page5.waitForFunction(() => window.__hearthloom, null, { timeout: 30000 });
+  await page5.waitForFunction(() => window.__hearthloom.state.phase === 'playing', null, { timeout: 5000 });
+  check('?loom=12 jumps straight into cloth 12', await page5.evaluate(() => window.__hearthloom.state.clothId === 12));
+  check('cloth 12 has 8 rows', await page5.evaluate(() => {
+    const i = window.__hearthloom.info();
+    return i.rowsTotal === 8 && i.clothId === 12;
+  }));
+  check('cloth 12 HUD turns readout starts at Turns left 33', await page5.evaluate(() =>
+    document.getElementById('hud-turns').textContent.includes('Turns left 33')));
+  await page5.evaluate(() => window.__hearthloom.autopilot(true));
+  await page5.waitForFunction(() => window.__hearthloom.state.phase === 'complete', null, { timeout: 180000 });
+  check('autopilot clears cloth 12 (the master cloth, par 30)', await page5.evaluate(() => window.__hearthloom.state.won === true));
+  check('last-cloth complete screen hides Next, titles All Cloths Woven', await page5.evaluate(() =>
+    document.getElementById('btn-next').classList.contains('hidden') &&
+    document.getElementById('complete-title').textContent === 'All Cloths Woven'));
+  await page5.screenshot({ timeout: 300000, path: path.join(SHOTS_DIR, 'cloth12-1280x720.png') });
+  console.log('render-check: cloth 12 shot captured');
+  await context5.close();
 
   // --- toggles + FPS guard ----------------------------------------------------
   const contextG = await browser.newContext({ viewport: { width: 1280, height: 720 }, timezoneId: 'Asia/Bangkok' });
@@ -407,4 +432,4 @@ try {
 }
 
 if (failures.length > 0) { console.error(`render-check: ${failures.length} failure(s)`); process.exit(1); }
-console.log(`render-check: PASS — shots in ${SHOTS_DIR} — INSPECT BY EYE (menu, cloths, gameplay, cloths 2 + 3)`);
+console.log(`render-check: PASS — shots in ${SHOTS_DIR} — INSPECT BY EYE (menu, cloths, gameplay, cloths 2 + 3 + 12)`);

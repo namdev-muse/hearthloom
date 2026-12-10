@@ -1,4 +1,4 @@
-// Hearthloom v0.1.0 — tail check: deep links, accessibility toggles,
+// Hearthloom v0.2.0 — tail check: deep links, accessibility toggles,
 // portrait framing and HUD overflow. Complements render-check.js with
 // the long-tail assertions (unlock path, mute, settings persistence
 // across reload, no horizontal overflow at 1280x720).
@@ -66,15 +66,15 @@ try {
   await page.click('#btn-cloths');
   await page.waitForTimeout(300); // let the click's audio tick settle before the next step
   await page.waitForFunction(() => !document.getElementById('cloths').classList.contains('hidden'), null, { timeout: 5000 });
-  check('?unlock=1 unlocks all 3 cloth cards', await page.evaluate(() =>
+  check('?unlock=1 unlocks all 12 cloth cards', await page.evaluate(() =>
     [...document.querySelectorAll('#cloth-grid .level-card')].every((c) => !c.disabled)));
-  // The unlock is session-only: a plain reload locks cloths 2-3 again.
+  // The unlock is session-only: a plain reload locks cloths 2-12 again.
   await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForFunction(() => window.__hearthloom, null, { timeout: 30000 });
   await page.click('#btn-cloths');
   await page.waitForTimeout(300); // let the click's audio tick settle before the next step
   await page.waitForFunction(() => !document.getElementById('cloths').classList.contains('hidden'), null, { timeout: 5000 });
-  check('plain reload re-locks cloths 2-3 (unlock is session-only)', await page.evaluate(() => {
+  check('plain reload re-locks cloths 2-12 (unlock is session-only)', await page.evaluate(() => {
     const cards = [...document.querySelectorAll('#cloth-grid .level-card')];
     return !cards[0].disabled && cards.slice(1).every((c) => c.disabled);
   }));

@@ -1,4 +1,4 @@
-// Hearthloom v0.1.0 — smoke tests for the pure sim (physics.js).
+// Hearthloom v0.2.0 — smoke tests for the pure sim (physics.js).
 // Run: node tests/smoke.js
 import {
   VERSION, COLOURS, WEFTS, CLOTHS, clothById, createRun, startRun,
@@ -15,7 +15,7 @@ function check(name, cond, extra) {
 }
 
 console.log('smoke: Hearthloom ' + VERSION);
-check('version is 0.1.0', VERSION === '0.1.0', VERSION);
+check('version is 0.2.0', VERSION === '0.2.0', VERSION);
 check('palette is linen/madder/indigo/ochre',
   COLOURS.linen === '#e8dcc3' && COLOURS.madder === '#a63a2e' &&
   COLOURS.indigo === '#2e4a7a' && COLOURS.ochre === '#c08a2d',
@@ -35,7 +35,17 @@ check('mask round-trips through bits',
 check('maskCount counts bits', maskCount(0) === 0 && maskCount(0b101) === 2 && maskCount(0b1111) === 4);
 
 // --- cloth data sanity ----------------------------------------------------
-check('3 cloths defined', CLOTHS.length === 3);
+check('12 cloths defined', CLOTHS.length === 12);
+check('cloth names are unique', new Set(CLOTHS.map((c) => c.name)).size === CLOTHS.length);
+// M2 difficulty curve: solver par strictly increasing from C3 on
+// (C1/C2 are the tutorial pair, pars 7 and 8).
+{
+  const pars = CLOTHS.map((c) => c.par);
+  const increasing = pars.slice(2).every((p, i) => i === 0 || p > pars.slice(2)[i - 1]);
+  check('pars strictly increase from C3 on (11, 13, 15, 16, 19, 22, 24, 27, 29, 30)',
+    increasing && JSON.stringify(pars) === JSON.stringify([7, 8, 11, 13, 15, 16, 19, 22, 24, 27, 29, 30]),
+    pars.join(','));
+}
 for (const c of CLOTHS) {
   check(`cloth ${c.id} ${c.name}: pattern dims match cols x rows`,
     c.pattern.length === c.rows && c.pattern.every((r) => r.length === c.cols));
@@ -88,6 +98,37 @@ for (const c of CLOTHS) {
     masks.join(',') === c3.solutionMasks.join(','), masks.join(','));
   check('C3 solver replay uses the intended wefts madder,indigo,madder,madder',
     wefts.join(',') === c3.solutionWefts.join(','), wefts.join(','));
+}
+
+// --- solver replay lands on the recorded solution masks/wefts -------
+// Every cloth records its solver-certified solution line; the replay
+// must reproduce it exactly (free warp-colour bits mean the replay
+// can differ from the design masks — C7/C11 — so the record is the
+// solver's line, not the design's).
+for (const c of CLOTHS) {
+  const sol = solve(c);
+  const run = startRun(c.id);
+  const masks = [];
+  const wefts = [];
+  for (const a of sol.path) {
+    if (a.type === 'toggle') toggle(run, a.i);
+    else if (a.type === 'throw') {
+      throwShuttle(run, a.colour);
+      masks.push(maskBitsToString(run.rows[run.rows.length - 1].mask, c.cols));
+      wefts.push(a.colour);
+    } else unpick(run);
+  }
+  check(`cloth ${c.id}: solver replay weaves the recorded solution masks`,
+    masks.join(',') === c.solutionMasks.join(','), masks.join(','));
+  check(`cloth ${c.id}: solver replay uses the recorded solution wefts`,
+    wefts.join(',') === c.solutionWefts.join(','), wefts.join(','));
+  check(`cloth ${c.id}: solver replay wins at par ${c.par}`,
+    run.phase === 'won' && run.turns === c.par, `phase=${run.phase} turns=${run.turns}`);
+  // The recorded solution line really does weave the pattern: every
+  // row woven from its solution mask + weft matches the target.
+  check(`cloth ${c.id}: solution line matches every pattern row`,
+    c.solutionMasks.every((m, r) =>
+      rowMatches(c, r, wovenRow(c, maskStringToBits(m), c.solutionWefts[r]))));
 }
 
 // --- wovenRow / rowMatches --------------------------------------------------

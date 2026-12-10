@@ -1,5 +1,14 @@
 # Hearthloom — Devlog
 
+## v0.2.0 — M2 Level Craft (2026-12-11, 06:20 milestone run)
+
+- 12 cloths, solver pars 7 → 30, budgets par + 3: the curve rises 7, 8, 11, 13, 15, 16, 19, 22, 24, 27, 29, 30 — strictly increasing from C3 on (C1/C2 are the tutorial pair). Every cloth has its own identity: ochre debut + dye trap (C4), first five-thread loom (C5), second treadle with a madder-warp driver (C6), dyed warp threads that lie about the shed they need (C7), first six-thread loom (C8), seven-row long cloth (C9), two treadle pairs + two choice rows (C10), eight-row treadle dance (C11), the master cloth with everything combined (C12).
+- Level-craft method: each cloth is designed as a mask sequence + weft sequence + dye profile + links, and its pattern is derived from those design-lock masks in code (`patternFromMasks` / `patternWithChoices`) so the spec and the sim can never drift apart. The BFS solver certifies the par; where a coloured warp thread makes a bit free, the solver's replay uses the cheaper line instead of the design mask (C7 rows 0–1, C11 rows 1/4/6) — the recorded `solutionMasks` are the solver's actual replay, verified by a smoke test on all 12 cloths. Solver time stays fast (worst 588 ms on C11 in Node), so the menu demo and autopilot keep up.
+- Seeds of the M4 systems, planted per the plan: linked pairs that will later move together (C6, C9, C11 one pair; C10, C12 two pairs), dye pots that will later run dry (every cloth from C4 on carries at least one choice row whose tempting colour starves a later fixed row), choice rows that demand a colour decision (C4–C12). Budgets stay par + 3 — tight enough that random acting cannot flail into a win.
+- Anti-slop gates, re-run on all 12: decision bot clears every cloth in exactly par turns; no-input loses all 12; random-act wins 0/500 on all 12 (the random bot now picks any thread, not just 0–3); greedy fails all 11 non-tutorial cloths (dye traps, linked pairs, warp-colour lies); dye-blind still fails C2; link-blind still fails C3.
+- Small fixes folded in: keyboard and How-to now say 1–6 (the handler already covered six threads; the text said 1–4). Render/tail checks updated to 12 cloths with a dedicated `?loom=12` last-cloth path (autopilot clears C12 at par 30, "All Cloths Woven"); size sweep adds a C12 mid-solve shot.
+- Verification (local): smoke 226/226, bot gates all pass, headless render check + tail check + size sweep to follow in this run; live FUN playtest on a spread (early / mid / late) before the push.
+
 ## v0.1.0 — M1 Core (2026-12-11, local tree only)
 
 Built as the setup for sprint #38 (game #38, the 2D game of the next loop) during the Galehouse finale. Local tree only — repo creation, browser upload, live verify and the live FUN playtest happen at the 04:20 milestone run.

@@ -2,19 +2,19 @@
 
 A 2D loom-weaving puzzle. Set the shed on a cottage loom, throw the shuttle, and weave every pattern cloth before the turn budget runs out — while the dye pots run dry and the linked threads decide the day.
 
-**Status:** v0.1.0 (M1 core) — live on GitHub Pages. 3 cloths, solver pars 7 → 11.
+**Status:** v0.2.0 (M2 level craft) — live on GitHub Pages. 12 cloths, solver pars 7 → 30.
 
 ![Hearthloom menu](docs/screenshots/menu-1280x720.png)
 ![Hearthloom gameplay](docs/screenshots/gameplay-1280x720.png)
 
 ## How to play
 
-- Tap a **warp thread** on the loom (or keys **1–4**) to raise or lower it — one toggle costs one turn. Tap a **dye pot** to choose the weft colour (free, or **Q/W/E**), then tap **Throw Shuttle** (or **Space**) to weave one row.
+- Tap a **warp thread** on the loom (or keys **1–6**) to raise or lower it — one toggle costs one turn. Tap a **dye pot** to choose the weft colour (free, or **Q/W/E**), then tap **Throw Shuttle** (or **Space**) to weave one row.
 - A raised thread lets the weft show; a lowered thread shows the warp. Weave every row of the **pattern book** before the turns run out. A row that does not match the pattern is a **fault** — **Unpick** (**U**) pulls the last woven row out (one turn, the dye is not refunded).
 - Each dye pot holds only so many dips — a wrong-colour row wastes one, and some rows accept either of two colours, tempting you to spend the scarce colour early. Some threads share a **treadle**: pulling the driver moves its partner too, and the partner cannot be pulled on its own.
 - Score rewards clearing, rows woven, and turns to spare — the clear screen breaks the total down (Clear + Rows + Efficiency). Best score and rank are saved per cloth: **S** within 1 of par · **A** within 4 · **B** any other clear.
 - Every toggle clacks, every throw whooshes the shuttle across the fell line, faults thud with a shake and a snarl in the cloth, and clears chime with a shockwave; the generative music lifts as rows are woven, and every denied input names its reason. The HUD tracks rows, turns left, weft and score; the pattern book always shows the target, the dye left, and the next row to weave.
-- Keyboard: 1–4 toggle threads, Q/W/E choose dye, Space throws, U unpicks, R restarts, P pauses, M mutes. Touch: tap threads, pots and the shuttle button.
+- Keyboard: 1–6 toggle threads, Q/W/E choose dye, Space throws, U unpicks, R restarts, P pauses, M mutes. Touch: tap threads, pots and the shuttle button.
 - Settings: volume, screen-shake strength, music, sound effects, flashing effects, large text, high contrast — plus a live performance readout (fps + render scale). An FPS guard steps the render scale down automatically if the frame rate stays low.
 
 ## Cloths
@@ -24,8 +24,17 @@ A 2D loom-weaving puzzle. Set the shed on a cottage loom, throw the shuttle, and
 | 1 | First Thread | 3 | 7 | 10 |
 | 2 | Two Dyes | 4 | 8 | 11 |
 | 3 | The Linked Pair | 4 | 11 | 14 |
+| 4 | Ochre Dawn | 5 | 13 | 16 |
+| 5 | Five Threads | 5 | 15 | 18 |
+| 6 | The Second Treadle | 6 | 16 | 19 |
+| 7 | Warp of Two Colours | 6 | 19 | 22 |
+| 8 | Six Threads | 6 | 22 | 25 |
+| 9 | The Long Cloth | 7 | 24 | 27 |
+| 10 | Choice & Consequence | 7 | 27 | 30 |
+| 11 | The Treadle Dance | 8 | 29 | 32 |
+| 12 | The Master Cloth | 8 | 30 | 33 |
 
-Cloth 1 teaches: one colour, one shed, generous budget — toggle, throw, watch the row land. Cloth 2 teaches two colours and dye limits: its middle row takes either colour, but spending madder there starves the last row. Cloth 3 teaches the first linked pair: threads 0 and 1 share a treadle, and the pattern's masks (0011, 0011, 1100, 1111) are only reachable through the link. Every cloth's par is the BFS solver's minimum, and the difficulty curve rises with the systems, not just the numbers.
+Cloth 1 teaches: one colour, one shed, generous budget — toggle, throw, watch the row land. Cloth 2 teaches two colours and dye limits: its middle row takes either colour, but spending madder there starves the last row. Cloth 3 teaches the first linked pair: threads 0 and 1 share a treadle, and the pattern's masks (0011, 0011, 1100, 1111) are only reachable through the link. Cloth 4 introduces the third dye pot, ochre, with the same choice-row trap. Cloth 5 widens the loom to five threads. Cloth 6 returns to the treadle — this time the driver thread is madder warp, so the colour-derived shed splits the pair and only the link reaches it. Cloth 7 dyes the warp itself: indigo and madder warp threads show their colour lowered, so the shed you need is not the shed you see. Cloth 8 widens to six threads. Cloths 9–12 combine everything — long cloths, two treadle pairs, two choice rows, dye counted to the dip — with pars rising 24 → 27 → 29 → 30. Every cloth's par is the BFS solver's minimum, and the difficulty curve rises with the systems, not just the numbers.
 
 ## Depth systems (seeded at M1, landing at M4)
 

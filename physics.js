@@ -1,4 +1,4 @@
-// Hearthloom v0.1.0 — pure simulation core (no DOM, no Canvas).
+// Hearthloom v0.2.0 — pure simulation core (no DOM, no Canvas).
 //
 // A 2D loom-weaving puzzle: warp threads run down a cottage loom.
 // Each turn the player does ONE thing — toggle ONE warp thread
@@ -35,12 +35,20 @@
 // All C3 target masks have threads 0 and 1 equal — reachable with
 // the link, since toggling driver 0 flips follower 1 with it.
 //
+// M2 (v0.2.0): 12 cloths. Solver pars strictly increasing from C3
+// (11): 13, 15, 16, 19, 22, 24, 27, 29, 30. Every cloth's pattern
+// is derived from its design-lock masks + wefts (via
+// patternFromMasks / patternWithChoices) so the spec and the sim can
+// never drift apart; solutionMasks/solutionWefts record the solver's
+// actual replay (which may use a free warp-colour bit instead of the
+// design mask — same woven row, fewer toggles).
+//
 // Deterministic: cloths are hand-built from fixed numbers; the shed,
 // dye, rows, faults and budgets are pure. An exact solver (BFS over
 // shed mask x rows woven x dye x woven-row correctness) certifies
 // each cloth's par turns.
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 
 export const COLOURS = {
   linen: '#e8dcc3',
@@ -65,6 +73,20 @@ function patternFromMasks(warpColors, masks, wefts) {
   // masks: strings, thread 0 first. wefts[row]: the weft for that row.
   return masks.map((m, r) =>
     warpColors.map((w, i) => (m[i] === '1' ? wefts[r] : w)));
+}
+
+// Like patternFromMasks, but choiceRows { rowIndex: [colours] } turns
+// every raised cell of that row into a choice cell (any listed colour
+// fits). The intended weft is the one the solver's replay uses;
+// the other listed colours are the trap.
+function patternWithChoices(warpColors, masks, wefts, choiceRows) {
+  const pattern = patternFromMasks(warpColors, masks, wefts);
+  for (const [row, colours] of Object.entries(choiceRows)) {
+    const r = +row;
+    pattern[r] = warpColors.map((w, i) =>
+      masks[r][i] === '1' ? [...colours] : w);
+  }
+  return pattern;
 }
 
 export const CLOTHS = [
@@ -132,6 +154,213 @@ export const CLOTHS = [
     // down, thread 0's warp is madder so either state shows it);
     // r2 needs threads 0,1 raised; r3 needs all four raised.
     par: 11, budget: 14,
+  },
+  {
+    id: 4,
+    name: 'Ochre Dawn',
+    hint: 'A third dye pot — ochre. The middle row takes either colour; spend the scarce one wisely.',
+    cols: 4, rows: 5,
+    warpColors: ['linen', 'linen', 'linen', 'linen'],
+    // Design masks + wefts: 1100/madder, 1100/indigo (choice),
+    // 0011/indigo, 0011/madder, 1111/ochre — 8 toggles + 5 throws.
+    // The choice row must be indigo: madder has exactly 2 dips for
+    // the two fixed madder rows, so a madder choice starves row 3.
+    pattern: patternWithChoices(
+      ['linen', 'linen', 'linen', 'linen'],
+      ['1100', '1100', '0011', '0011', '1111'],
+      ['madder', 'indigo', 'indigo', 'madder', 'ochre'],
+      { 1: ['madder', 'indigo'] },
+    ),
+    dye: { madder: 2, indigo: 2, ochre: 1 },
+    links: [],
+    solutionMasks: ['1100', '1100', '0011', '0011', '1111'],
+    solutionWefts: ['madder', 'indigo', 'indigo', 'madder', 'ochre'],
+    par: 13, budget: 16,
+  },
+  {
+    id: 5,
+    name: 'Five Threads',
+    hint: 'Five warp threads now. The wide rows drink dye fast — count your dips.',
+    cols: 5, rows: 5,
+    warpColors: ['linen', 'linen', 'linen', 'linen', 'linen'],
+    // Design masks + wefts: 11000/madder, 00110/indigo,
+    // 00110/indigo (choice), 11100/madder, 01100/ochre —
+    // 10 toggles + 5 throws. Same dye trap as C4, one cloth wider.
+    pattern: patternWithChoices(
+      ['linen', 'linen', 'linen', 'linen', 'linen'],
+      ['11000', '00110', '00110', '11100', '01100'],
+      ['madder', 'indigo', 'indigo', 'madder', 'ochre'],
+      { 2: ['madder', 'indigo'] },
+    ),
+    dye: { madder: 2, indigo: 2, ochre: 1 },
+    links: [],
+    solutionMasks: ['11000', '00110', '00110', '11100', '01100'],
+    solutionWefts: ['madder', 'indigo', 'indigo', 'madder', 'ochre'],
+    par: 15, budget: 18,
+  },
+  {
+    id: 6,
+    name: 'The Second Treadle',
+    hint: 'Threads 0 and 1 share a treadle again — and the first thread is madder warp. The pattern knows.',
+    cols: 5, rows: 6,
+    warpColors: ['madder', 'linen', 'linen', 'linen', 'linen'],
+    // Design masks + wefts: 11000/madder, 00110/indigo,
+    // 00110/indigo (choice), 11000/madder, 11100/indigo, 11111/ochre.
+    // Link-adjusted toggles: 1 + 3 + 0 + 3 + 1 + 2 = 10, + 6 throws.
+    // The madder-warp driver makes the colour-derived mask split the
+    // pair (greedy wants thread 1 alone); the choice row tempts madder.
+    pattern: patternWithChoices(
+      ['madder', 'linen', 'linen', 'linen', 'linen'],
+      ['11000', '00110', '00110', '11000', '11100', '11111'],
+      ['madder', 'indigo', 'indigo', 'madder', 'indigo', 'ochre'],
+      { 2: ['madder', 'indigo'] },
+    ),
+    dye: { madder: 2, indigo: 3, ochre: 1 },
+    links: [[0, 1]],
+    solutionMasks: ['11000', '00110', '00110', '11000', '11100', '11111'],
+    solutionWefts: ['madder', 'indigo', 'indigo', 'madder', 'indigo', 'ochre'],
+    par: 16, budget: 19,
+  },
+  {
+    id: 7,
+    name: 'Warp of Two Colours',
+    hint: 'Some warp threads are dyed already — a lowered thread can show madder or indigo on its own.',
+    cols: 5, rows: 6,
+    warpColors: ['linen', 'indigo', 'linen', 'madder', 'linen'],
+    // Design masks + wefts: 10100/madder, 01010/indigo, 10100/ochre,
+    // 01100/indigo (choice), 01110/madder, 11111/ochre.
+    // The solver's replay uses the free warp bits instead of the
+    // design masks on rows 0-1 (10110, 00010 — same woven rows):
+    // thread 3's madder warp shows madder raised or lowered, and
+    // thread 1's indigo warp shows indigo lowered. Par 19.
+    pattern: patternWithChoices(
+      ['linen', 'indigo', 'linen', 'madder', 'linen'],
+      ['10100', '01010', '10100', '01100', '01110', '11111'],
+      ['madder', 'indigo', 'ochre', 'indigo', 'madder', 'ochre'],
+      { 3: ['madder', 'indigo'] },
+    ),
+    dye: { madder: 2, indigo: 2, ochre: 2 },
+    links: [],
+    solutionMasks: ['10110', '00010', '10100', '01100', '01110', '11111'],
+    solutionWefts: ['madder', 'indigo', 'ochre', 'indigo', 'madder', 'ochre'],
+    par: 19, budget: 22,
+  },
+  {
+    id: 8,
+    name: 'Six Threads',
+    hint: 'Six threads, three dye pots, and a choice row that will punish the careless.',
+    cols: 6, rows: 6,
+    warpColors: ['linen', 'linen', 'linen', 'linen', 'linen', 'linen'],
+    // Design masks + wefts: 110000/madder, 001100/indigo,
+    // 000011/ochre (choice), 001111/madder, 111100/indigo,
+    // 111100/ochre — 16 toggles + 6 throws. The choice row must be
+    // ochre: madder has exactly 2 dips for the two fixed madder rows.
+    pattern: patternWithChoices(
+      ['linen', 'linen', 'linen', 'linen', 'linen', 'linen'],
+      ['110000', '001100', '000011', '001111', '111100', '111100'],
+      ['madder', 'indigo', 'ochre', 'madder', 'indigo', 'ochre'],
+      { 2: ['madder', 'ochre'] },
+    ),
+    dye: { madder: 2, indigo: 2, ochre: 2 },
+    links: [],
+    solutionMasks: ['110000', '001100', '000011', '001111', '111100', '111100'],
+    solutionWefts: ['madder', 'indigo', 'ochre', 'madder', 'indigo', 'ochre'],
+    par: 22, budget: 25,
+  },
+  {
+    id: 9,
+    name: 'The Long Cloth',
+    hint: 'Seven rows and a treadle pair. The long cloth forgives nothing.',
+    cols: 6, rows: 7,
+    warpColors: ['madder', 'linen', 'linen', 'linen', 'linen', 'linen'],
+    // Design masks + wefts: 110000/madder, 001100/indigo,
+    // 001100/indigo (choice), 110011/madder, 001111/ochre,
+    // 111100/indigo, 111111/madder — 17 toggles + 7 throws.
+    // Link + madder-warp driver (as C6) and the choice-row dye trap.
+    pattern: patternWithChoices(
+      ['madder', 'linen', 'linen', 'linen', 'linen', 'linen'],
+      ['110000', '001100', '001100', '110011', '001111', '111100', '111111'],
+      ['madder', 'indigo', 'indigo', 'madder', 'ochre', 'indigo', 'madder'],
+      { 2: ['madder', 'indigo'] },
+    ),
+    dye: { madder: 3, indigo: 3, ochre: 1 },
+    links: [[0, 1]],
+    solutionMasks: ['110000', '001100', '001100', '110011', '001111', '111100', '111111'],
+    solutionWefts: ['madder', 'indigo', 'indigo', 'madder', 'ochre', 'indigo', 'madder'],
+    par: 24, budget: 27,
+  },
+  {
+    id: 10,
+    name: 'Choice & Consequence',
+    hint: 'Two treadle pairs and two choice rows. Every dip is a decision.',
+    cols: 6, rows: 7,
+    warpColors: ['linen', 'linen', 'linen', 'linen', 'linen', 'linen'],
+    // Design masks + wefts: 110011/madder, 001100/indigo (choice),
+    // 110011/indigo, 001100/ochre, 111111/madder, 110011/indigo
+    // (choice), 111111/ochre — 20 toggles + 7 throws. Two treadle
+    // pairs; the first choice row must be indigo (madder has exactly
+    // 2 dips), the second must be indigo (ochre has exactly 2 dips
+    // for the two fixed ochre rows).
+    pattern: patternWithChoices(
+      ['linen', 'linen', 'linen', 'linen', 'linen', 'linen'],
+      ['110011', '001100', '110011', '001100', '111111', '110011', '111111'],
+      ['madder', 'indigo', 'indigo', 'ochre', 'madder', 'indigo', 'ochre'],
+      { 1: ['madder', 'indigo'], 5: ['indigo', 'ochre'] },
+    ),
+    dye: { madder: 2, indigo: 3, ochre: 2 },
+    links: [[0, 1], [4, 5]],
+    solutionMasks: ['110011', '001100', '110011', '001100', '111111', '110011', '111111'],
+    solutionWefts: ['madder', 'indigo', 'indigo', 'ochre', 'madder', 'indigo', 'ochre'],
+    par: 27, budget: 30,
+  },
+  {
+    id: 11,
+    name: 'The Treadle Dance',
+    hint: 'Eight rows, one treadle, and warp threads that lie about what they need.',
+    cols: 6, rows: 8,
+    warpColors: ['madder', 'linen', 'indigo', 'linen', 'linen', 'linen'],
+    // Design masks + wefts: 110000/madder, 001100/indigo,
+    // 110011/madder, 001100/ochre (choice), 111100/indigo,
+    // 000111/madder, 110011/indigo, 111111/ochre.
+    // The solver's replay uses the free warp bits on rows 1, 4 and 6
+    // (000100, 110100, 111011 — same woven rows, fewer toggles):
+    // thread 2's indigo warp shows indigo lowered; thread 0's madder
+    // warp shows madder raised or lowered. Par 29.
+    pattern: patternWithChoices(
+      ['madder', 'linen', 'indigo', 'linen', 'linen', 'linen'],
+      ['110000', '001100', '110011', '001100', '111100', '000111', '110011', '111111'],
+      ['madder', 'indigo', 'madder', 'ochre', 'indigo', 'madder', 'indigo', 'ochre'],
+      { 3: ['madder', 'ochre'] },
+    ),
+    dye: { madder: 3, indigo: 3, ochre: 2 },
+    links: [[0, 1]],
+    solutionMasks: ['110000', '000100', '110011', '001100', '110100', '000111', '111011', '111111'],
+    solutionWefts: ['madder', 'indigo', 'madder', 'ochre', 'indigo', 'madder', 'indigo', 'ochre'],
+    par: 29, budget: 32,
+  },
+  {
+    id: 12,
+    name: 'The Master Cloth',
+    hint: 'Everything the loom has taught you, in one cloth. No slack, no mercy.',
+    cols: 6, rows: 8,
+    warpColors: ['madder', 'linen', 'linen', 'linen', 'linen', 'linen'],
+    // Design masks + wefts: 110011/madder, 001100/indigo,
+    // 110011/ochre (choice), 001111/madder, 111100/indigo,
+    // 000111/madder, 110011/indigo (choice), 111111/ochre —
+    // 22 toggles + 8 throws. Two treadle pairs, two choice rows
+    // (each must take the non-madder colour — madder has exactly 3
+    // dips for the three fixed madder rows), tight dye throughout.
+    pattern: patternWithChoices(
+      ['madder', 'linen', 'linen', 'linen', 'linen', 'linen'],
+      ['110011', '001100', '110011', '001111', '111100', '000111', '110011', '111111'],
+      ['madder', 'indigo', 'ochre', 'madder', 'indigo', 'madder', 'indigo', 'ochre'],
+      { 2: ['madder', 'ochre'], 6: ['madder', 'indigo'] },
+    ),
+    dye: { madder: 3, indigo: 3, ochre: 2 },
+    links: [[0, 1], [4, 5]],
+    solutionMasks: ['110011', '001100', '110011', '001111', '111100', '000111', '110011', '111111'],
+    solutionWefts: ['madder', 'indigo', 'ochre', 'madder', 'indigo', 'madder', 'indigo', 'ochre'],
+    par: 30, budget: 33,
   },
 ];
 

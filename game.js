@@ -1,4 +1,4 @@
-// Hearthloom v0.1.0 — game shell (Canvas 2D rendering, screens, feel).
+// Hearthloom v0.2.0 — game shell (Canvas 2D rendering, screens, feel).
 // Pure sim lives in physics.js; this file owns presentation + input.
 import {
   VERSION, COLOURS, WEFTS, CLOTHS, clothById, startRun, createRun,

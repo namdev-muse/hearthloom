@@ -1,1 +1,46 @@
 # Hearthloom
+
+A 2D loom-weaving puzzle. Set the shed on a cottage loom, throw the shuttle, and weave every pattern cloth before the turn budget runs out — while the dye pots run dry and the linked threads decide the day.
+
+**Status:** v0.1.0 (M1 core) — live on GitHub Pages. 3 cloths, solver pars 7 → 11.
+
+![Hearthloom menu](docs/screenshots/menu-1280x720.png)
+![Hearthloom gameplay](docs/screenshots/gameplay-1280x720.png)
+
+## How to play
+
+- Tap a **warp thread** on the loom (or keys **1–4**) to raise or lower it — one toggle costs one turn. Tap a **dye pot** to choose the weft colour (free, or **Q/W/E**), then tap **Throw Shuttle** (or **Space**) to weave one row.
+- A raised thread lets the weft show; a lowered thread shows the warp. Weave every row of the **pattern book** before the turns run out. A row that does not match the pattern is a **fault** — **Unpick** (**U**) pulls the last woven row out (one turn, the dye is not refunded).
+- Each dye pot holds only so many dips — a wrong-colour row wastes one, and some rows accept either of two colours, tempting you to spend the scarce colour early. Some threads share a **treadle**: pulling the driver moves its partner too, and the partner cannot be pulled on its own.
+- Score rewards clearing, rows woven, and turns to spare — the clear screen breaks the total down (Clear + Rows + Efficiency). Best score and rank are saved per cloth: **S** within 1 of par · **A** within 4 · **B** any other clear.
+- Every toggle clacks, every throw whooshes the shuttle across the fell line, faults thud with a shake and a snarl in the cloth, and clears chime with a shockwave; the generative music lifts as rows are woven, and every denied input names its reason. The HUD tracks rows, turns left, weft and score; the pattern book always shows the target, the dye left, and the next row to weave.
+- Keyboard: 1–4 toggle threads, Q/W/E choose dye, Space throws, U unpicks, R restarts, P pauses, M mutes. Touch: tap threads, pots and the shuttle button.
+- Settings: volume, screen-shake strength, music, sound effects, flashing effects, large text, high contrast — plus a live performance readout (fps + render scale). An FPS guard steps the render scale down automatically if the frame rate stays low.
+
+## Cloths
+
+| # | Cloth | Rows | Par turns | Budget |
+|---|-------|------|-----------|--------|
+| 1 | First Thread | 3 | 7 | 10 |
+| 2 | Two Dyes | 4 | 8 | 11 |
+| 3 | The Linked Pair | 4 | 11 | 14 |
+
+Cloth 1 teaches: one colour, one shed, generous budget — toggle, throw, watch the row land. Cloth 2 teaches two colours and dye limits: its middle row takes either colour, but spending madder there starves the last row. Cloth 3 teaches the first linked pair: threads 0 and 1 share a treadle, and the pattern's masks (0011, 0011, 1100, 1111) are only reachable through the link. Every cloth's par is the BFS solver's minimum, and the difficulty curve rises with the systems, not just the numbers.
+
+## Depth systems (seeded at M1, landing at M4)
+
+- **Dye economy:** each weft colour comes from a dye pot with limited dips; a wrong-colour row wastes a dip, and choice rows tempt the scarce colour early. The dye readout names the pot and dips left.
+- **Linked threads:** some warp threads are tied to a treadle pair — toggling the driver moves the follower too, so the shed can never be set thread-by-thread on late cloths. The link readout names the driver and follower (the dashed treadle cord on the loom).
+- **Pattern orders & deadlines:** each cloth is an order (pattern + turn budget); a fault row must be unpicked (costs a turn, dye not refunded) before the cloth can finish. The rules are defined and unit-tested in `physics.js` and locked in the UI as "?" slots until M4.
+
+## Tech
+
+Vanilla Canvas 2D + Web Audio synth SFX, no build step. Pure sim in `physics.js` (shed/dye/rows/faults, BFS solver), presentation in `game.js`. Tests: `npm test` (smoke + bot gates), `npm run render-check`, `npm run tail-check`, `npm run screenshots`.
+
+## Development
+
+Built milestone by milestone (quality over quantity): each milestone ships only when playtested fun in a real browser. See `docs/DEVLOG.md`.
+
+## License
+
+MIT

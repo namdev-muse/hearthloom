@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hearthloom — 2D Loom-Weaving Puzzle</title>
+<meta name="description" content="Hearthloom — set the shed on a cottage loom, throw the shuttle, and weave every pattern cloth before the turn budget runs out.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game" width="1280" height="720"></canvas>
+
+<div id="hud" class="hidden">
+  <div class="hud-left">
+    <div id="hud-cloth">Cloth 1</div>
+    <div id="hud-rows">Rows 0/3</div>
+  </div>
+  <div class="hud-center">
+    <div id="hud-turns">Turns left 10</div>
+    <div id="hud-turns-bar"><div id="hud-turns-fill"></div></div>
+    <div id="hud-weft">Weft: Madder</div>
+  </div>
+  <div class="hud-right">
+    <div id="hud-score">Score 0</div>
+    <button id="btn-pause" type="button">Pause</button>
+  </div>
+  <div id="hud-toast" class="hidden" role="status"></div>
+</div>
+
+<div id="controls" class="hidden">
+  <div class="pots" role="group" aria-label="Dye pots">
+    <button id="btn-pot-madder" class="pot pot-madder selected" type="button" aria-label="Select madder dye">Madder <span class="pot-dips">3</span></button>
+    <button id="btn-pot-indigo" class="pot pot-indigo" type="button" aria-label="Select indigo dye">Indigo <span class="pot-dips">0</span></button>
+    <button id="btn-pot-ochre" class="pot pot-ochre" type="button" aria-label="Select ochre dye">Ochre <span class="pot-dips">0</span></button>
+  </div>
+  <button id="btn-throw" class="primary" type="button" aria-label="Throw the shuttle">Throw Shuttle</button>
+  <button id="btn-unpick" type="button" aria-label="Unpick the last woven row">Unpick</button>
+</div>
+
+<div id="menu" class="screen">
+  <div class="panel">
+    <h1 class="title">HEARTH<span>LOOM</span></h1>
+    <p class="tagline">Set the shed. Throw the shuttle. Weave the cloth before the turns run out.</p>
+    <button id="btn-play" class="primary" type="button">Play</button>
+    <button id="btn-cloths" type="button">Cloths</button>
+    <button id="btn-howto" type="button">How to Play</button>
+    <button id="btn-settings" type="button">Settings</button>
+    <p id="menu-best" class="note"></p>
+  </div>
+</div>
+
+<div id="cloths" class="screen hidden">
+  <div class="panel wide">
+    <h2>Cloths</h2>
+    <div id="cloth-grid"></div>
+    <button id="btn-cloths-back" type="button">Back</button>
+  </div>
+</div>
+
+<div id="howto" class="screen hidden">
+  <div class="panel wide">
+    <h2>How to Play</h2>
+    <p>Tap a <strong>warp thread</strong> on the loom (or keys <strong>1–4</strong>) to raise or lower it — one toggle costs one turn. Tap a <strong>dye pot</strong> to choose the weft colour (free), then tap <strong>Throw Shuttle</strong> (or <strong>Space</strong>) to weave one row.</p>
+    <p>A raised thread lets the weft show; a lowered thread shows the warp. Weave every row of the <strong>pattern book</strong> before the turns run out. A row that does not match the pattern is a <strong>fault</strong> — <strong>Unpick</strong> (<strong>U</strong>) pulls the last woven row out (one turn, the dye is not refunded).</p>
+    <p>Each dye pot holds only so many dips — a wrong-colour row wastes one. Some threads share a <strong>treadle</strong>: pulling the driver moves its partner too, and the partner cannot be pulled on its own.</p>
+    <p>Score rewards clearing, rows woven, and turns to spare — the clear screen breaks the total down. Best score and rank are saved per cloth: <strong>S</strong> within 1 of par · <strong>A</strong> within 4 · <strong>B</strong> any other clear.</p>
+    <p>Keyboard: 1–4 toggle threads, Q/W/E choose dye, Space throws, U unpicks, R restarts, P pauses, M mutes. Touch: tap threads, pots and the shuttle button.</p>
+    <button id="btn-howto-back" type="button">Back</button>
+  </div>
+</div>
+
+<div id="settings" class="screen hidden">
+  <div class="panel wide">
+    <h2>Settings</h2>
+    <label>Volume <input id="set-volume" type="range" min="0" max="100" value="80"></label>
+    <label>Screen shake <input id="set-shake" type="range" min="0" max="100" value="100"></label>
+    <label><input id="set-music" type="checkbox" checked> Music</label>
+    <label><input id="set-sfx" type="checkbox" checked> Sound effects</label>
+    <label><input id="set-flash" type="checkbox" checked> Flashing effects</label>
+    <label><input id="set-textlarge" type="checkbox"> Large text</label>
+    <label><input id="set-contrast" type="checkbox"> High contrast</label>
+    <p id="perf-readout" class="note"></p>
+    <button id="btn-settings-back" type="button">Back</button>
+  </div>
+</div>
+
+<div id="pause" class="screen hidden">
+  <div class="panel">
+    <h2>Paused</h2>
+    <button id="btn-resume" class="primary" type="button">Resume</button>
+    <button id="btn-restart" type="button">Restart Cloth</button>
+    <button id="btn-quit" type="button">Quit to Menu</button>
+  </div>
+</div>
+
+<div id="complete" class="screen hidden">
+  <div class="panel">
+    <h2 id="complete-title">Cloth Complete</h2>
+    <p id="complete-rank">RANK S</p>
+    <p id="complete-score">Score 0</p>
+    <p id="complete-detail" class="note"></p>
+    <p id="complete-parts" class="note"></p>
+    <p class="complete-ranks note">S within 1 of par · A within 4 · B any other clear</p>
+    <button id="btn-next" class="primary" type="button">Next Cloth</button>
+    <button id="btn-complete-menu" type="button">Menu</button>
+  </div>
+</div>
+
+<div id="gameover" class="screen hidden">
+  <div class="panel">
+    <h2 id="gameover-title">Out of Turns</h2>
+    <p id="gameover-detail" class="note"></p>
+    <button id="btn-retry" class="primary" type="button">Try Again</button>
+    <button id="btn-gameover-menu" type="button">Menu</button>
+  </div>
+</div>
+
+<script type="module" src="game.js"></script>
+</body>
+</html>

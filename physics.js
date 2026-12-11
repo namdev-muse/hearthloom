@@ -1,4 +1,4 @@
-// Hearthloom v0.2.0 — pure simulation core (no DOM, no Canvas).
+// Hearthloom v0.4.0 — pure simulation core (no DOM, no Canvas).
 //
 // A 2D loom-weaving puzzle: warp threads run down a cottage loom.
 // Each turn the player does ONE thing — toggle ONE warp thread
@@ -16,8 +16,8 @@
 // fault must be unpicked (costs a turn, dye not refunded) before the
 // cloth can complete.
 //
-// Depth systems seeded at M1 (rules defined + unit-tested here,
-// locked in the UI as "?" slots until M4):
+// Depth systems (seeded at M1, unlocked in the UI at M4 as the
+// Treadle & Ledger readout in the pattern book):
 //   (a) Dye economy — each weft colour comes from a dye pot with
 //       limited dips; a wrong-colour row wastes a dip, and choice
 //       rows tempt the player to spend the scarce colour early.
@@ -48,7 +48,7 @@
 // shed mask x rows woven x dye x woven-row correctness) certifies
 // each cloth's par turns.
 
-export const VERSION = '0.3.0';
+export const VERSION = '0.4.0';
 
 export const COLOURS = {
   linen: '#e8dcc3',
@@ -497,6 +497,32 @@ function followerOf(cloth, i) {
 // the driver the player must pull instead, so the reason is actionable.
 export function driverOf(cloth, i) {
   return followerOf(cloth, i);
+}
+
+// M4 depth readouts (pure state, never advice — no oracle): the
+// treadle pairs on this cloth, how many rows accept either of two
+// colours, and the order ledger for a live run.
+export function treadlePairs(cloth) {
+  return cloth.links.map(([driver, follower]) => ({ driver, follower }));
+}
+
+export function choiceRowCount(cloth) {
+  return cloth.pattern.filter((row) => row.some((cell) => Array.isArray(cell))).length;
+}
+
+export function orderStatus(run) {
+  return {
+    rowsWoven: run.rows.length,
+    rowsTotal: run.cloth.rows,
+    rowsLeft: run.cloth.rows - run.rows.length,
+    turnsUsed: run.turns,
+    turnsLeft: Math.max(0, run.cloth.budget - run.turns),
+    budget: run.cloth.budget,
+    faults: faultsPending(run),
+    dipsLeft: WEFTS.reduce((n, c) => n + (run.dye[c] || 0), 0),
+    choiceRows: choiceRowCount(run.cloth),
+    treadles: treadlePairs(run.cloth),
+  };
 }
 
 // Toggle ONE warp thread (1 turn). Toggling a driver flips its

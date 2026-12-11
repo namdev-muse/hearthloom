@@ -1,9 +1,9 @@
-// Hearthloom v0.3.0 — game shell (Canvas 2D rendering, screens, feel).
+// Hearthloom v0.4.0 — game shell (Canvas 2D rendering, screens, feel).
 // Pure sim lives in physics.js; this file owns presentation + input.
 import {
   VERSION, COLOURS, WEFTS, CLOTHS, clothById, startRun, createRun,
   toggle, throwShuttle, unpick, solveFrom, rankFor, rowsWoven, rowsOk,
-  faultsPending, wovenRow, driverOf,
+  faultsPending, wovenRow, driverOf, orderStatus,
 } from './physics.js';
 
 const SAVE_KEY = 'hearthloom-save-v1';
@@ -406,9 +406,11 @@ function tryToggle(i) {
   const layout = computeLayout(run.cloth);
   const eye = threadEye(layout, i, run.mask);
   burst(eye.x, eye.y, '#e8dcc3', 5);
-  if (run.lastToggle && run.lastToggle.thread === 0 && run.cloth.links.length > 0) {
-    const eye1 = threadEye(layout, 1, run.mask);
-    burst(eye1.x, eye1.y, '#e8dcc3', 4);
+  for (const [driver, follower] of run.cloth.links) {
+    if (run.lastToggle && run.lastToggle.thread === driver) {
+      const fEye = threadEye(layout, follower, run.mask);
+      burst(fEye.x, fEye.y, '#c08a2d', 4);
+    }
   }
   updateHud();
   if (run.phase !== 'playing') endRun();
@@ -821,36 +823,49 @@ function drawPatternBook(layout, run) {
     return ky;
   };
 
-  // "?" slots: depth systems seeded at M1, locked until M4.
-  const drawSecrets = (x, y, tile) => {
+  // M4 depth readout — the Treadle & Ledger, unlocked from the
+  // M1 "?" slots. State only, never advice (no oracle): which
+  // threads are tied, and the order's rows / deadline / faults /
+  // dips / choice rows as they stand right now.
+  const drawDepth = (x, y, compact = false) => {
+    const st = orderStatus(run);
     ctx.fillStyle = ink;
-    ctx.font = `bold ${Math.round(bookW * 0.042)}px Georgia, serif`;
+    ctx.font = `bold ${compact ? 14 : Math.round(bookW * 0.042)}px Georgia, serif`;
     ctx.textAlign = 'left';
-    ctx.fillText('Loom secrets', x, y);
-    const ty = y + 10;
-    const labels = ['Treadle', 'Ledger'];
-    for (let t = 0; t < 2; t++) {
-      const tx = x + t * (tile + 34);
-      ctx.fillStyle = 'rgba(107,74,47,0.25)';
-      ctx.strokeStyle = '#6b4a2f';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(tx, ty, tile, tile, 6);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = ink;
-      ctx.font = `900 ${Math.round(tile * 0.55)}px Georgia, serif`;
-      ctx.textAlign = 'center';
-      ctx.fillText('?', tx + tile / 2, ty + tile * 0.68);
-      ctx.font = `italic ${Math.round(bookW * 0.036)}px Georgia, serif`;
-      ctx.fillText(labels[t], tx + tile / 2, ty + tile + 16);
-      ctx.textAlign = 'left';
+    ctx.fillText('Treadle & Ledger', x, y);
+    const lines = [];
+    if (st.treadles.length === 0) lines.push(compact ? 'No treadle — all free.' : 'No treadle — every thread is free.');
+    for (const p of st.treadles) {
+      lines.push(compact ? `Thread ${p.driver + 1} pulls ${p.follower + 1}.`
+        : `Thread ${p.driver + 1} pulls thread ${p.follower + 1}.`);
     }
-    return ty + tile + 16;
+    lines.push(compact ? `Order ${st.rowsWoven}/${st.rowsTotal} · due in ${st.turnsLeft}.`
+      : `Order: ${st.rowsWoven}/${st.rowsTotal} rows · due in ${st.turnsLeft} turns.`);
+    lines.push(st.faults > 0
+      ? (compact ? `Faults: ${st.faults} — unpick.` : `Faults standing: ${st.faults} — unpick to finish.`)
+      : (compact ? `No faults · ${st.dipsLeft} dips left.` : `No faults standing · ${st.dipsLeft} dips left.`));
+    if (st.choiceRows > 0) {
+      lines.push(compact ? `${st.choiceRows} choice row${st.choiceRows === 1 ? '' : 's'}, either colour.`
+        : `${st.choiceRows} choice row${st.choiceRows === 1 ? '' : 's'} take either colour.`);
+    }
+    let ly = y + (compact ? 18 : 20);
+    ctx.font = `${compact ? 12.5 : Math.round(bookW * 0.038)}px Georgia, serif`;
+    for (const line of lines) {
+      ctx.fillStyle = '#c08a2d';
+      ctx.save();
+      ctx.translate(x + 4, ly - 4);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillRect(-3, -3, 6, 6);
+      ctx.restore();
+      ctx.fillStyle = ink;
+      ctx.fillText(line, x + 16, ly);
+      ly += compact ? 17 : 19;
+    }
+    return ly;
   };
 
   if (portrait) {
-    // Horizontal strip: grid left, dye key middle, secrets right.
+    // Horizontal strip: grid left, dye key middle, ledger right.
     const cell = Math.max(14, Math.min(26,
       Math.floor((bookW * 0.36) / cloth.cols),
       Math.floor((bookH - 70) / cloth.rows)));
@@ -860,22 +875,22 @@ function drawPatternBook(layout, run) {
     const keyX = gx + grid.w + 30;
     const keyY = gy + 16;
     drawDyeKey(keyX, keyY);
-    const secX = keyX + 168;
-    if (secX + 142 <= bookX + bookW - 8) drawSecrets(secX, keyY, 48);
+    const secX = keyX + 178;
+    if (secX + 150 <= bookX + bookW - 8) drawDepth(secX, keyY, true);
   } else {
     // Vertical stack, with the grid cell sized to fit the panel:
     // title block (66) + grid + gap (30) + key block (88) +
-    // secrets block (104 incl. label descent) + pad must fit
-    // inside bookH, with the labels clear of the panel border.
+    // depth block (~120: title + up to 5 ledger lines) + pad must
+    // fit inside bookH, clear of the panel border.
     const cell = Math.max(14, Math.min(30,
       Math.floor((bookW - 48) / cloth.cols),
-      Math.floor((bookH - 292) / cloth.rows)));
+      Math.floor((bookH - 312) / cloth.rows)));
     const gx = bookX + (bookW - cell * cloth.cols) / 2;
     const gy = bookY + 66;
     const grid = drawGrid(gx, gy, cell);
     const keyY = gy + grid.h + 30;
     const keyEnd = drawDyeKey(bookX + 18, keyY);
-    drawSecrets(bookX + 18, keyEnd + 16, 54);
+    drawDepth(bookX + 18, keyEnd + 14);
   }
 }
 
@@ -1046,9 +1061,9 @@ function draw(run, dt) {
       ctx.beginPath(); ctx.arc(eye.x, eye.y, 17, 0, Math.PI * 2); ctx.stroke();
     }
   }
-  // Treadle link: a cord between driver 0 and follower 1.
-  if (cloth.links.length > 0) {
-    const [d, f] = cloth.links[0];
+  // Treadle links: a knotted cord between each driver and its
+  // follower (both pairs on the two-treadle cloths).
+  for (const [d, f] of cloth.links) {
     const dx = layout.threadX(d);
     const fx = layout.threadX(f);
     ctx.strokeStyle = '#c08a2d';
@@ -1059,6 +1074,10 @@ function draw(run, dt) {
     ctx.quadraticCurveTo((dx + fx) / 2, fellY - 78, fx, fellY - 58);
     ctx.stroke();
     ctx.setLineDash([]);
+    ctx.fillStyle = '#c08a2d';
+    for (const kx of [dx, fx]) {
+      ctx.beginPath(); ctx.arc(kx, fellY - 58, 3.5, 0, Math.PI * 2); ctx.fill();
+    }
   }
 
   // Woven cloth: row bands with weave texture; fault rows snarl.
@@ -1165,7 +1184,7 @@ function draw(run, dt) {
     drawShuttle(shX, rowY + bob, 1);
   }
 
-  // Pattern book (target pattern + dye key + locked "?" slots).
+  // Pattern book (target pattern + dye key + Treadle & Ledger).
   drawPatternBook(layout, run);
 
   // Particles (screen space).
@@ -1343,6 +1362,7 @@ function info() {
     score: run.score,
     mask: run.mask,
     dye: { ...run.dye },
+    order: orderStatus(run),
     selectedWeft: state.selectedWeft,
     clothId: run.cloth.id,
     phase: run.phase,

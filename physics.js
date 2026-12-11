@@ -1,4 +1,4 @@
-// Hearthloom v0.5.0 — pure simulation core (no DOM, no Canvas).
+// Hearthloom v1.0.0 — pure simulation core (no DOM, no Canvas).
 //
 // A 2D loom-weaving puzzle: warp threads run down a cottage loom.
 // Each turn the player does ONE thing — toggle ONE warp thread
@@ -48,7 +48,7 @@
 // shed mask x rows woven x dye x woven-row correctness) certifies
 // each cloth's par turns.
 
-export const VERSION = '0.5.0';
+export const VERSION = '1.0.0';
 
 export const COLOURS = {
   linen: '#e8dcc3',

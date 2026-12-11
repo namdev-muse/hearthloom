@@ -2,7 +2,7 @@
 
 A 2D loom-weaving puzzle. Set the shed on a cottage loom, throw the shuttle, and weave every pattern cloth before the turn budget runs out — while the dye pots run dry and the linked threads decide the day.
 
-**Status:** v0.5.0 (M5 graphics/menu max-out) — live on GitHub Pages. 12 cloths, solver pars 7 → 30.
+**Status:** v1.0.0 (M6 release — PEAK gate met, scorecard avg 2.7, none below 2) — live on GitHub Pages. 12 cloths, solver pars 7 → 30.
 
 ![Hearthloom menu](docs/screenshots/menu-1280x720.png)
 ![Hearthloom gameplay](docs/screenshots/gameplay-1280x720.png)

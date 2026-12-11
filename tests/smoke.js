@@ -1,10 +1,10 @@
-// Hearthloom v0.2.0 — smoke tests for the pure sim (physics.js).
+// Hearthloom v0.3.0 — smoke tests for the pure sim (physics.js).
 // Run: node tests/smoke.js
 import {
   VERSION, COLOURS, WEFTS, CLOTHS, clothById, createRun, startRun,
   toggle, throwShuttle, unpick, solve, solveFrom, wovenRow, rowMatches,
   rankFor, rowsWoven, rowsOk, faultsPending, maskCount,
-  maskStringToBits, maskBitsToString, mulberry32,
+  maskStringToBits, maskBitsToString, mulberry32, driverOf,
 } from '../physics.js';
 
 let passed = 0;
@@ -15,13 +15,21 @@ function check(name, cond, extra) {
 }
 
 console.log('smoke: Hearthloom ' + VERSION);
-check('version is 0.2.0', VERSION === '0.2.0', VERSION);
+check('version is 0.3.0', VERSION === '0.3.0', VERSION);
 check('palette is linen/madder/indigo/ochre',
   COLOURS.linen === '#e8dcc3' && COLOURS.madder === '#a63a2e' &&
   COLOURS.indigo === '#2e4a7a' && COLOURS.ochre === '#c08a2d',
   JSON.stringify(COLOURS));
 check('weft colours are madder/indigo/ochre (linen is warp-only)',
   WEFTS.join(',') === 'madder,indigo,ochre');
+
+// --- treadle drivers (M3: the linked denial names the driver) --------------
+check('driverOf names the driver for a follower (C3: thread 1 <- thread 0)',
+  driverOf(clothById(3), 1) === 0);
+check('driverOf names the second driver on a two-pair cloth (C10: thread 5 <- thread 4)',
+  driverOf(clothById(10), 5) === 4);
+check('driverOf is -1 for a free thread (C3 thread 2, C1 thread 0)',
+  driverOf(clothById(3), 2) === -1 && driverOf(clothById(1), 0) === -1);
 
 // --- mask string convention -----------------------------------------------
 // Masks are written thread-0-first: char i is thread i. "0011" means

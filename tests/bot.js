@@ -1,4 +1,4 @@
-// Hearthloom v0.2.0 — bot harness (anti-slop gates).
+// Hearthloom v0.3.0 — bot harness (anti-slop gates).
 // Run: node tests/bot.js
 //
 // Gates:

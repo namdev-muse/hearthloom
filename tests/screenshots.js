@@ -1,8 +1,10 @@
-// Hearthloom v0.2.0 — size sweep screenshots.
+// Hearthloom v0.3.0 — size sweep screenshots.
 // Serves the game dir over local HTTP and captures the menu + gameplay at
 // 1280x720, 2560x1080 and 1080x2340 (portrait), plus mid-play, complete,
-// cloth 2, cloth 3, cloth 12 and fail states at 1280x720. Inspect every shot by
-// eye: no clipped or overlapping elements, no cut-off text, HUD fits.
+// cloth 2, cloth 3, cloth 12 and fail states at 1280x720, a throw motion
+// sequence (anticipation -> impact -> aftermath), and the How-to panel at
+// 1920x959. Inspect every shot by eye: no clipped or overlapping elements,
+// no cut-off text, HUD fits.
 // The 1280x720 menu + gameplay shots are also copied to
 // docs/screenshots/ for the README.
 //
@@ -180,6 +182,21 @@ try {
   await page.screenshot({ timeout: 300000, path: path.join(SHOTS_DIR, 'cloth12-1280x720.png') });
   console.log('size-sweep: cloth 12 shot captured');
 
+  // Throw motion sequence (M3): anticipation -> impact -> aftermath.
+  // Cloth 1, all threads raised, madder throw; catch the shuttle
+  // mid-crossing, at the landing frame, and after the row pops in.
+  await page.goto(`http://127.0.0.1:${port}/?loom=1`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.waitForFunction(() => window.__hearthloom.state.phase === 'playing', null, { timeout: 5000 });
+  for (const i of [0, 1, 2, 3]) await page.evaluate((t) => window.__hearthloom.toggle(t), i);
+  await page.evaluate(() => window.__hearthloom.throwShuttle('madder'));
+  await page.waitForTimeout(150);
+  await page.screenshot({ timeout: 300000, path: path.join(SHOTS_DIR, 'throw-mid-1280x720.png') });
+  await page.waitForFunction(() => !window.__hearthloom.feel().throwing, null, { timeout: 10000 });
+  await page.screenshot({ timeout: 300000, path: path.join(SHOTS_DIR, 'throw-land-1280x720.png') });
+  await page.waitForTimeout(600);
+  await page.screenshot({ timeout: 300000, path: path.join(SHOTS_DIR, 'throw-after-1280x720.png') });
+  console.log('size-sweep: throw motion sequence captured');
+
   // Fail state: waste the whole budget on cloth 1.
   await page.goto(`http://127.0.0.1:${port}/?loom=1`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForFunction(() => window.__hearthloom.state.phase === 'playing', null, { timeout: 5000 });
@@ -188,6 +205,16 @@ try {
   await page.waitForTimeout(800);
   await page.screenshot({ timeout: 300000, path: path.join(SHOTS_DIR, 'fail-1280x720.png') });
   console.log('size-sweep: fail shot captured');
+
+  // How-to at 1920x959 (M1 carry-over: text cut off at this size).
+  await page.setViewportSize({ width: 1920, height: 959 });
+  await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.waitForFunction(() => window.__hearthloom, null, { timeout: 30000 });
+  await page.click('#btn-howto');
+  await page.waitForFunction(() => !document.getElementById('howto').classList.contains('hidden'), null, { timeout: 5000 });
+  await page.waitForTimeout(600);
+  await page.screenshot({ timeout: 300000, path: path.join(SHOTS_DIR, 'howto-1920x959.png') });
+  console.log('size-sweep: how-to 1920x959 shot captured');
   await context.close();
 
   for (const name of ['menu-1280x720.png', 'gameplay-1280x720.png', 'midplay-1280x720.png', 'complete-1280x720.png', 'cloth3-1280x720.png', 'cloth12-1280x720.png', 'fail-1280x720.png']) {

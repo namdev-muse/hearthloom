@@ -1,4 +1,4 @@
-// Hearthloom v0.2.0 — headless browser render check.
+// Hearthloom v0.3.0 — headless browser render check.
 // Serves the game dir over local HTTP, loads it in a headless browser, and
 // asserts the game, by hook and by eye:
 //   - the menu renders over a LIVE demo (the solver weaves cloth 1
@@ -13,9 +13,9 @@
 //   - ?loom=2 / ?loom=3 / ?loom=12 jump straight into those cloths (the playtest
 //     path); cloth 12 is the last cloth
 //   - feel bundles fire (toggle/throw/weave/fault/unpick/clear/fail/
-//     denied counters); a linked-follower toggle, an empty-pot throw
+//     denied/restart counters); a linked-follower toggle, an empty-pot throw
 //     and an unpick with nothing woven name their reasons; the HUD
-//     turns/dye readouts track the run; feel returns to rest;
+//     turns/dye/score readouts track the run; feel returns to rest;
 //     shake/flash/music toggles work; the FPS guard drops DPR to 1
 //   - portrait layout fits with HUD visible
 //   - zero console errors and zero page errors
@@ -113,10 +113,10 @@ try {
     const b = document.getElementById('btn-play');
     return b && !b.classList.contains('hidden') && b.textContent.includes('Play');
   }));
-  check('no version text on the player-facing menu', !/v0\.2\.0|0\.2\.0/.test(menuText), menuText.slice(0, 200));
+  check('no version text on the player-facing menu', !/v0\.3\.0|0\.3\.0/.test(menuText), menuText.slice(0, 200));
   check('no engine text on the player-facing menu', !/three\.js|canvas 2d|webgl/i.test(menuText));
   check('menu lists 12 cloths', await page.evaluate(() => window.__hearthloom.cloths().length === 12));
-  check('hook reports version 0.2.0', await page.evaluate(() => window.__hearthloom.version === '0.2.0'));
+  check('hook reports version 0.3.0', await page.evaluate(() => window.__hearthloom.version === '0.3.0'));
   const demo1 = await page.evaluate(() => window.__hearthloom.info());
   check('live demo exists behind the menu', demo1.rowsTotal === 3 && demo1.clothId === 1, JSON.stringify(demo1));
   await page.waitForTimeout(4500);
@@ -196,7 +196,9 @@ try {
     document.getElementById('hud-turns').textContent.includes('Turns left 4')));
   check('dye pot readout follows the weaves (Madder 1 dip left)', await page.evaluate(() =>
     document.getElementById('btn-pot-madder').textContent.includes('1')));
-  check('music lift is 4 with two rows woven', await page.evaluate(() => window.__hearthloom.audio().lift === 4));
+  check('music lift is 3 with two rows woven (past half: octave + fifth)', await page.evaluate(() => window.__hearthloom.audio().lift === 3));
+  check('HUD score runs live while playing (2 clean rows = Score 200)', await page.evaluate(() =>
+    document.getElementById('hud-score').textContent.includes('Score 200')));
   await page.screenshot({ timeout: 300000, path: path.join(SHOTS_DIR, 'gameplay-1280x720.png') });
   console.log('render-check: gameplay shot captured');
   await page.evaluate(() => window.__hearthloom.autopilot(true));
@@ -297,10 +299,11 @@ try {
     return window.__hearthloom.feel().fxCounts.denied >= 1 &&
       document.getElementById('hud-toast').textContent.includes('Nothing woven');
   }));
-  check('toggling the linked follower names its reason (denied counter + treadle toast)', await page4.evaluate(() => {
+  check('toggling the linked follower names its reason (denied counter + treadle toast names the driver)', await page4.evaluate(() => {
     window.__hearthloom.toggle(1);
     return window.__hearthloom.feel().fxCounts.denied >= 2 &&
-      document.getElementById('hud-toast').textContent.includes('treadle');
+      document.getElementById('hud-toast').textContent.includes('treadle') &&
+      document.getElementById('hud-toast').textContent.includes('pull thread 1 instead');
   }));
   check('throwing an empty dye pot names its reason (denied counter + empty toast)', await page4.evaluate(() => {
     window.__hearthloom.selectDye('ochre');
@@ -381,6 +384,14 @@ try {
     await pageG.evaluate(() => document.getElementById('hud-turns').textContent.includes('Turns left 10') &&
       document.getElementById('hud-rows').textContent.includes('Rows 0/3') &&
       document.getElementById('hud-score').textContent.includes('Score 0')));
+  check('restart bundle fires (restart counter + Fresh warp toast)', await pageG.evaluate(() => {
+    window.__hearthloom.toggle(0);
+    window.__hearthloom.restart();
+    return window.__hearthloom.feel().fxCounts.restart >= 1 &&
+      document.getElementById('hud-toast').textContent.includes('Fresh warp') &&
+      document.getElementById('hud-rows').textContent.includes('Rows 0/3') &&
+      document.getElementById('hud-turns').textContent.includes('Turns left 10');
+  }));
   await pageG.waitForTimeout(1200);
   check('perf readout names fps and render scale',
     await pageG.evaluate(() => /\d+ fps · render scale [12]x/.test(document.getElementById('perf-readout').textContent)),
@@ -417,6 +428,29 @@ try {
   await pageP.screenshot({ timeout: 300000, path: path.join(SHOTS_DIR, 'portrait-gameplay.png') });
   console.log('render-check: portrait shot captured');
   await contextP.close();
+
+  // --- how-to at 1920x959 (M1 carry-over: text cut off at this size) -------
+  const contextH = await browser.newContext({ viewport: { width: 1920, height: 959 }, timezoneId: 'Asia/Bangkok' });
+  const pageH = await contextH.newPage();
+  pageH.on('console', (msg) => { if (msg.type() === 'error') errors.push(`howto console: ${msg.text()}`); });
+  pageH.on('pageerror', (err) => errors.push(`howto pageerror: ${String(err)}`));
+  await pageH.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await pageH.waitForFunction(() => window.__hearthloom, null, { timeout: 30000 });
+  await pageH.click('#btn-howto');
+  await pageH.waitForFunction(() => !document.getElementById('howto').classList.contains('hidden'), null, { timeout: 5000 });
+  await pageH.waitForTimeout(600);
+  check('how-to panel fits at 1920x959 (no scroll needed, Back button in view)',
+    await pageH.evaluate(() => {
+      const panel = document.querySelector('#howto .panel');
+      const back = document.getElementById('btn-howto-back').getBoundingClientRect();
+      return panel.scrollHeight <= panel.clientHeight + 2 && back.bottom <= window.innerHeight && back.top >= 0;
+    }), await pageH.evaluate(() => {
+      const panel = document.querySelector('#howto .panel');
+      return `scrollHeight=${panel.scrollHeight} clientHeight=${panel.clientHeight}`;
+    }));
+  await pageH.screenshot({ timeout: 300000, path: path.join(SHOTS_DIR, 'howto-1920x959.png') });
+  console.log('render-check: how-to shot captured');
+  await contextH.close();
 
   if (errors.length > 0) {
     console.error('render-check: console/page errors:');

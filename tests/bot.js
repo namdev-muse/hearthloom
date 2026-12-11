@@ -1,4 +1,4 @@
-// Hearthloom v0.3.0 — bot harness (anti-slop gates).
+// Hearthloom v0.4.0 — bot harness (anti-slop gates).
 // Run: node tests/bot.js
 //
 // Gates:
@@ -22,6 +22,14 @@
 //    if the threads were independent, issuing toggle(1) for the
 //    follower) FAILS C3: the follower toggle is denied, it throws
 //    anyway, faults, unpicks, and burns the budget retrying.
+//  - Throw-first-colour bot (always weaves with the first dye pot
+//    that still has dips, toggling toward that colour's shed)
+//    FAILS: the first pot is the wrong colour for most rows.
+//  - M4 gate: EVERY one-strategy bot (greedy / dye-blind /
+//    link-blind / throw-first-colour) fails EVERY non-tutorial
+//    cloth C2-C12, late cloths included — the dye, link and
+//    deadline systems interact, so no single habit clears them.
+//    Only the decision bot (real search) clears all 12.
 import {
   CLOTHS, WEFTS, startRun, toggle, throwShuttle, unpick, solve, mulberry32,
 } from '../physics.js';
@@ -155,6 +163,34 @@ function linkBlindRun(cloth) {
   return run;
 }
 
+// Throw-first-colour bot: never reads the pattern's colour need —
+// it weaves with the first pot that still has dips (madder first)
+// and toggles toward the shed that colour would want.
+function throwFirstRun(cloth) {
+  const run = startRun(cloth.id);
+  let guard = 0;
+  while (run.phase === 'playing' && guard++ < 200) {
+    const rows = run.rows;
+    if (rows.length > 0 && !rows[rows.length - 1].ok) { unpick(run); continue; }
+    if (run.rows.length >= cloth.rows) { toggle(run, 0); continue; }
+    const weft = WEFTS.find((c) => (run.dye[c] || 0) > 0);
+    if (!weft) { toggle(run, 0); continue; }
+    const want = desiredMask(run, weft);
+    if (run.mask !== want) {
+      let acted = false;
+      for (let i = 0; i < cloth.cols; i++) {
+        if (((run.mask >> i) & 1) !== ((want >> i) & 1)) {
+          if (toggle(run, i)) { acted = true; break; }
+        }
+      }
+      if (!acted && !throwShuttle(run, weft)) toggle(run, 0);
+      continue;
+    }
+    if (!throwShuttle(run, weft)) toggle(run, 0);
+  }
+  return run;
+}
+
 function randomRun(cloth, seed) {
   const rng = mulberry32(seed);
   const run = startRun(cloth.id);
@@ -205,16 +241,20 @@ for (const cloth of CLOTHS) {
       greedy.phase === 'lost', `phase=${greedy.phase} turns=${greedy.turns}`);
   }
 
-  const dyeBlind = greedyRun(cloth, false);
-  if (cloth.id === 2) {
-    check('cloth 2: dye-blind bot FAILS (spends madder on the choice row)',
-      dyeBlind.phase === 'lost', `phase=${dyeBlind.phase} turns=${dyeBlind.turns}`);
-  }
-
-  const linkBlind = linkBlindRun(cloth);
-  if (cloth.id === 3) {
-    check('cloth 3: link-blind bot FAILS (issues toggle(1), denied, faults, burns budget)',
-      linkBlind.phase === 'lost', `phase=${linkBlind.phase} turns=${linkBlind.turns}`);
+  // M4: every one-strategy bot fails every non-tutorial cloth.
+  const oneStrategy = [
+    ['dye-blind', greedyRun(cloth, false)],
+    ['link-blind', linkBlindRun(cloth)],
+    ['throw-first-colour', throwFirstRun(cloth)],
+  ];
+  for (const [name, r] of oneStrategy) {
+    if (cloth.id === 1) {
+      check(`cloth 1: ${name} bot may clear the tutorial (honest teaching)`,
+        r.phase === 'won' || r.phase === 'lost', `phase=${r.phase}`);
+    } else {
+      check(`cloth ${cloth.id}: ${name} bot FAILS (systems interact)`,
+        r.phase === 'lost', `phase=${r.phase} turns=${r.turns}`);
+    }
   }
 }
 

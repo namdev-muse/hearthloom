@@ -1,4 +1,4 @@
-// Hearthloom v0.3.0 — tail check: deep links, accessibility toggles,
+// Hearthloom v0.4.0 — tail check: deep links, accessibility toggles,
 // portrait framing and HUD overflow. Complements render-check.js with
 // the long-tail assertions (unlock path, mute, settings persistence
 // across reload, no horizontal overflow at 1280x720).

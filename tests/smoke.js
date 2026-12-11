@@ -1,10 +1,11 @@
-// Hearthloom v0.3.0 — smoke tests for the pure sim (physics.js).
+// Hearthloom v0.4.0 — smoke tests for the pure sim (physics.js).
 // Run: node tests/smoke.js
 import {
   VERSION, COLOURS, WEFTS, CLOTHS, clothById, createRun, startRun,
   toggle, throwShuttle, unpick, solve, solveFrom, wovenRow, rowMatches,
   rankFor, rowsWoven, rowsOk, faultsPending, maskCount,
   maskStringToBits, maskBitsToString, mulberry32, driverOf,
+  treadlePairs, choiceRowCount, orderStatus,
 } from '../physics.js';
 
 let passed = 0;
@@ -15,7 +16,7 @@ function check(name, cond, extra) {
 }
 
 console.log('smoke: Hearthloom ' + VERSION);
-check('version is 0.3.0', VERSION === '0.3.0', VERSION);
+check('version is 0.4.0', VERSION === '0.4.0', VERSION);
 check('palette is linen/madder/indigo/ochre',
   COLOURS.linen === '#e8dcc3' && COLOURS.madder === '#a63a2e' &&
   COLOURS.indigo === '#2e4a7a' && COLOURS.ochre === '#c08a2d',
@@ -321,6 +322,31 @@ for (const c of CLOTHS) {
     }
     check('solveFrom path wins from the mid-run state', run.phase === 'won', `phase=${run.phase} turns=${run.turns}`);
   }
+}
+
+// --- M4 depth readouts (Treadle & Ledger state, no oracle) -----------------
+{
+  check('treadlePairs names both pairs on C12', JSON.stringify(treadlePairs(clothById(12))) ===
+    JSON.stringify([{ driver: 0, follower: 1 }, { driver: 4, follower: 5 }]));
+  check('treadlePairs empty on a free cloth (C1)', treadlePairs(clothById(1)).length === 0);
+  check('choiceRowCount: C10/C12 have 2, C2 has 1, C1/C3 have 0',
+    choiceRowCount(clothById(10)) === 2 && choiceRowCount(clothById(12)) === 2 &&
+    choiceRowCount(clothById(2)) === 1 && choiceRowCount(clothById(1)) === 0 &&
+    choiceRowCount(clothById(3)) === 0);
+  const run = startRun(12);
+  let st = orderStatus(run);
+  check('orderStatus at C12 start: 0/8 rows, 33 turns left, 8 dips, no faults',
+    st.rowsWoven === 0 && st.rowsTotal === 8 && st.turnsLeft === 33 &&
+    st.dipsLeft === 8 && st.faults === 0 && st.choiceRows === 2, JSON.stringify(st));
+  throwShuttle(run, 'madder'); // shed down: fault row, one dip spent
+  st = orderStatus(run);
+  check('orderStatus after a fault throw: fault standing, dip spent, turn spent',
+    st.faults === 1 && st.dipsLeft === 7 && st.turnsLeft === 32 && st.rowsLeft === 7,
+    JSON.stringify(st));
+  unpick(run);
+  st = orderStatus(run);
+  check('orderStatus after unpick: fault cleared, dye NOT refunded',
+    st.faults === 0 && st.dipsLeft === 7 && st.rowsWoven === 0, JSON.stringify(st));
 }
 
 console.log(`smoke: ${passed}/${passed + failed} passed`);

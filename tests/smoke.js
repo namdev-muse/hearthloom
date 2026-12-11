@@ -1,11 +1,11 @@
-// Hearthloom v0.4.0 — smoke tests for the pure sim (physics.js).
+// Hearthloom v0.5.0 — smoke tests for the pure sim (physics.js).
 // Run: node tests/smoke.js
 import {
   VERSION, COLOURS, WEFTS, CLOTHS, clothById, createRun, startRun,
   toggle, throwShuttle, unpick, solve, solveFrom, wovenRow, rowMatches,
   rankFor, rowsWoven, rowsOk, faultsPending, maskCount,
   maskStringToBits, maskBitsToString, mulberry32, driverOf,
-  treadlePairs, choiceRowCount, orderStatus,
+  treadlePairs, choiceRowCount, choiceRowsDetail, orderStatus,
 } from '../physics.js';
 
 let passed = 0;
@@ -16,7 +16,7 @@ function check(name, cond, extra) {
 }
 
 console.log('smoke: Hearthloom ' + VERSION);
-check('version is 0.4.0', VERSION === '0.4.0', VERSION);
+check('version is 0.5.0', VERSION === '0.5.0', VERSION);
 check('palette is linen/madder/indigo/ochre',
   COLOURS.linen === '#e8dcc3' && COLOURS.madder === '#a63a2e' &&
   COLOURS.indigo === '#2e4a7a' && COLOURS.ochre === '#c08a2d',
@@ -347,6 +347,19 @@ for (const c of CLOTHS) {
   st = orderStatus(run);
   check('orderStatus after unpick: fault cleared, dye NOT refunded',
     st.faults === 0 && st.dipsLeft === 7 && st.rowsWoven === 0, JSON.stringify(st));
+  // M5: choice rows named with their two colours for the ledger.
+  const cd12 = choiceRowsDetail(clothById(12));
+  check('choiceRowsDetail C12: 2 rows, each naming two weft colours',
+    cd12.length === 2 && cd12.every((d) => d.colours.length === 2 &&
+      d.colours.every((c) => WEFTS.includes(c))), JSON.stringify(cd12));
+  check('choiceRowsDetail C2: row 2 (index 1) madder or indigo',
+    JSON.stringify(choiceRowsDetail(clothById(2))) ===
+    JSON.stringify([{ row: 1, colours: ['madder', 'indigo'] }]));
+  check('choiceRowsDetail empty on C1/C3',
+    choiceRowsDetail(clothById(1)).length === 0 && choiceRowsDetail(clothById(3)).length === 0);
+  check('orderStatus carries choiceDetail for the ledger',
+    Array.isArray(orderStatus(startRun(12)).choiceDetail) &&
+    orderStatus(startRun(12)).choiceDetail.length === 2);
 }
 
 console.log(`smoke: ${passed}/${passed + failed} passed`);

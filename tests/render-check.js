@@ -1,4 +1,4 @@
-// Hearthloom v0.5.0 — headless browser render check.
+// Hearthloom v1.0.0 — headless browser render check.
 // Serves the game dir over local HTTP, loads it in a headless browser, and
 // asserts the game, by hook and by eye:
 //   - the menu renders over a LIVE demo (the solver weaves cloth 1
@@ -116,7 +116,7 @@ try {
   check('no version text on the player-facing menu', !/v0\.4\.0|0\.4\.0/.test(menuText), menuText.slice(0, 200));
   check('no engine text on the player-facing menu', !/three\.js|canvas 2d|webgl/i.test(menuText));
   check('menu lists 12 cloths', await page.evaluate(() => window.__hearthloom.cloths().length === 12));
-  check('hook reports version 0.5.0', await page.evaluate(() => window.__hearthloom.version === '0.5.0'));
+  check('hook reports version 1.0.0', await page.evaluate(() => window.__hearthloom.version === '1.0.0'));
   const demo1 = await page.evaluate(() => window.__hearthloom.info());
   check('live demo exists behind the menu', demo1.rowsTotal === 3 && demo1.clothId === 1, JSON.stringify(demo1));
   await page.waitForTimeout(4500);

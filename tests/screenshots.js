@@ -1,4 +1,4 @@
-// Hearthloom v0.5.0 — size sweep screenshots.
+// Hearthloom v1.0.0 — size sweep screenshots.
 // Serves the game dir over local HTTP and captures the menu + gameplay at
 // 1280x720, 2560x1080 and 1080x2340 (portrait), plus mid-play, complete,
 // cloth 2, cloth 3, cloth 12 and fail states at 1280x720, a throw motion

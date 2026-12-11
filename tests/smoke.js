@@ -1,4 +1,4 @@
-// Hearthloom v0.5.0 — smoke tests for the pure sim (physics.js).
+// Hearthloom v1.0.0 — smoke tests for the pure sim (physics.js).
 // Run: node tests/smoke.js
 import {
   VERSION, COLOURS, WEFTS, CLOTHS, clothById, createRun, startRun,
@@ -16,7 +16,7 @@ function check(name, cond, extra) {
 }
 
 console.log('smoke: Hearthloom ' + VERSION);
-check('version is 0.5.0', VERSION === '0.5.0', VERSION);
+check('version is 1.0.0', VERSION === '1.0.0', VERSION);
 check('palette is linen/madder/indigo/ochre',
   COLOURS.linen === '#e8dcc3' && COLOURS.madder === '#a63a2e' &&
   COLOURS.indigo === '#2e4a7a' && COLOURS.ochre === '#c08a2d',

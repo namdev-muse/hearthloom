@@ -1,4 +1,4 @@
-// Hearthloom v0.4.0 — game shell (Canvas 2D rendering, screens, feel).
+// Hearthloom v0.5.0 — game shell (Canvas 2D rendering, screens, feel).
 // Pure sim lives in physics.js; this file owns presentation + input.
 import {
   VERSION, COLOURS, WEFTS, CLOTHS, clothById, startRun, createRun,
@@ -212,7 +212,12 @@ function refreshCloths() {
     const locked = c.id > save.unlocked && !state.sessionUnlock;
     b.disabled = locked;
     const best = save.best[c.id];
-    b.innerHTML = `<span class="card-name">${c.id}. ${c.name}</span>` +
+    // Woven stripe header: the cloth's own first pattern row.
+    const stripe = c.pattern[0].map((cell) =>
+      COLOURS[Array.isArray(cell) ? cell[0] : cell]).join(',');
+    b.innerHTML = `<span class="card-stripe" style="background:linear-gradient(90deg,${stripe.split(',').map((col, i, a) =>
+      `${col} ${(i / a.length) * 100}% ${((i + 1) / a.length) * 100}%`).join(',')})"></span>` +
+      `<span class="card-name">${c.id}. ${c.name}</span>` +
       (locked ? '<span class="card-best">Locked</span>' :
         best ? `<span class="card-best">Best ${best.score}</span><span class="card-rank rank-${best.rank}">RANK ${best.rank}</span>` :
         '<span class="card-best">Not woven</span>');
@@ -366,6 +371,9 @@ function updateHud() {
     btn.querySelector('.pot-dips').textContent = dips;
     btn.classList.toggle('selected', state.selectedWeft === c);
     btn.classList.toggle('empty', dips <= 0);
+    // Dye level in the pot: dips left against the cloth's starting dips.
+    const start = run.cloth.dye[c] || 0;
+    btn.style.setProperty('--fill', start > 0 ? `${Math.round((dips / start) * 100)}%` : '0%');
   }
 }
 
@@ -644,16 +652,16 @@ function computeLayout(cloth) {
   const portrait = H > W;
   const menuMode = state.phase === 'menu' || state.phase === 'cloths' || state.phase === 'howto' || state.phase === 'settings';
   if (!portrait) {
-    const bookW = Math.min(340, Math.floor(W * 0.26));
+    const bookW = Math.min(464, Math.floor(W * 0.285));
     const bookX = W - bookW - 24;
-    const bookY = Math.round(H * 0.12);
-    const bookH = Math.round(H * 0.62);
+    const bookY = Math.round(H * 0.105);
+    const bookH = Math.round(H * 0.70);
     const loomW = bookX - 48;
     const loomCx = 24 + loomW / 2;
-    const threadGap = Math.min(96, Math.floor(loomW / (cloth.cols + 1.2)));
-    const topBeamY = Math.round(H * 0.20);
-    const fellY = Math.round(H * 0.52);
-    const rowH = Math.min(48, Math.floor((H * 0.30) / cloth.rows));
+    const threadGap = Math.min(Math.round(H * 0.17), Math.floor(loomW / (cloth.cols + 1.2)));
+    const topBeamY = Math.round(H * 0.25);
+    const fellY = Math.round(H * 0.485);
+    const rowH = Math.min(Math.round(H * 0.075), Math.floor((H * 0.30) / cloth.rows));
     const clothBottom = fellY + cloth.rows * rowH;
     return {
       W, H, portrait, menuMode, bookW, bookX, bookY, bookH,
@@ -673,7 +681,7 @@ function computeLayout(cloth) {
   const bookW = W - 32;
   const bookX = 16;
   const bookY = clothBottom + 40;
-  const bookH = Math.min(240, Math.max(120, H - bookY - 170));
+  const bookH = Math.min(360, Math.max(150, H - bookY - 190));
   return {
     W, H, portrait, menuMode, bookW, bookX, bookY, bookH,
     loomCx, threadGap, topBeamY, fellY, rowH, clothBottom,
@@ -700,48 +708,128 @@ window.addEventListener('resize', resize);
 function drawMiniCloth(x, y, w, h, cloth, rank) {
   const cw = w / cloth.cols;
   const ch = h / cloth.rows;
+  // Hanging string + peg, then the cloth with a woven checker.
+  ctx.strokeStyle = 'rgba(232,220,195,0.55)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(x + 3, y); ctx.lineTo(x + w / 2, y - 7); ctx.lineTo(x + w - 3, y); ctx.stroke();
+  ctx.fillStyle = '#c08a2d';
+  ctx.beginPath(); ctx.arc(x + w / 2, y - 7, 2.6, 0, Math.PI * 2); ctx.fill();
   for (let r = 0; r < cloth.rows; r++) {
     for (let c = 0; c < cloth.cols; c++) {
       const cell = cloth.pattern[r][c];
       ctx.fillStyle = Array.isArray(cell) ? COLOURS[cell[0]] : COLOURS[cell];
       ctx.fillRect(x + c * cw, y + r * ch, cw - 1, ch - 1);
+      if ((r + c) % 2 === 0) {
+        ctx.fillStyle = 'rgba(0,0,0,0.16)';
+        ctx.fillRect(x + c * cw, y + r * ch + ch / 2, cw - 1, ch / 2 - 1);
+      }
     }
   }
   ctx.strokeStyle = '#6b4a2f';
   ctx.lineWidth = 2;
   ctx.strokeRect(x, y, w, h);
+  // Fringe along the bottom edge.
+  ctx.strokeStyle = 'rgba(232,220,195,0.7)';
+  ctx.lineWidth = 1;
+  for (let fx = x + 2; fx < x + w - 1; fx += 4) {
+    ctx.beginPath(); ctx.moveTo(fx, y + h); ctx.lineTo(fx, y + h + 4); ctx.stroke();
+  }
   if (rank) {
-    ctx.fillStyle = '#c08a2d';
-    ctx.font = `900 ${Math.round(h * 0.32)}px Georgia, serif`;
+    // Rank badge INSIDE the tile (M4: labels below were clipped).
+    const bs = Math.max(13, Math.round(h * 0.34));
+    ctx.fillStyle = 'rgba(36,26,18,0.88)';
+    ctx.beginPath(); ctx.arc(x + w - bs / 2 - 1, y + h - bs / 2 - 1, bs / 2, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#c08a2d'; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.fillStyle = '#e8b64c';
+    ctx.font = `900 ${Math.round(bs * 0.72)}px Georgia, serif`;
     ctx.textAlign = 'center';
-    ctx.fillText(rank, x + w / 2, y + h + h * 0.32);
+    ctx.fillText(rank, x + w - bs / 2 - 1, y + h - bs / 2 - 1 + bs * 0.26);
+  }
+}
+
+// Deterministic speckle hash for procedural texture (no Math.random
+// in a render path that must look identical frame to frame).
+function hash01(n) {
+  const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return v - Math.floor(v);
+}
+
+// Warp-vs-weft marks (M5 readability): a cell where the WARP shows
+// carries vertical thread stripes; a cell where the WEFT shows
+// carries horizontal ones — dyed warp can never be misread as weft
+// of the same colour again, at any size.
+function warpStripes(x, y, w, h) {
+  ctx.strokeStyle = 'rgba(20,12,6,0.45)';
+  ctx.lineWidth = Math.max(1, w * 0.09);
+  for (const f of [0.28, 0.5, 0.72]) {
+    ctx.beginPath(); ctx.moveTo(x + w * f, y + 1); ctx.lineTo(x + w * f, y + h - 1); ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(255,244,214,0.35)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(x + w * 0.39, y + 1); ctx.lineTo(x + w * 0.39, y + h - 1); ctx.stroke();
+}
+function weftStripes(x, y, w, h) {
+  ctx.strokeStyle = 'rgba(20,12,6,0.28)';
+  ctx.lineWidth = Math.max(1, h * 0.08);
+  for (const f of [0.33, 0.66]) {
+    ctx.beginPath(); ctx.moveTo(x + 1, y + h * f); ctx.lineTo(x + w - 1, y + h * f); ctx.stroke();
   }
 }
 
 function drawPatternBook(layout, run) {
   const { bookX, bookY, bookW, bookH, portrait } = layout;
   const cloth = run.cloth;
-  // Timber-framed parchment panel.
-  ctx.fillStyle = '#e8dcc3';
-  ctx.strokeStyle = '#6b4a2f';
-  ctx.lineWidth = 4;
+  const u = portrait ? Math.min(bookW, 580) : bookW; // font scale cap (portrait book is wide)
+  // Timber-framed parchment panel: fibre speckle, dye-stain blotches,
+  // a stitched inner border and corner rivets — a weaver's book,
+  // not a card.
+  const parch = ctx.createLinearGradient(bookX, bookY, bookX, bookY + bookH);
+  parch.addColorStop(0, '#efe3c8');
+  parch.addColorStop(0.6, '#e8dcc3');
+  parch.addColorStop(1, '#ddc9a4');
+  ctx.fillStyle = parch;
+  ctx.strokeStyle = '#5a3d24';
+  ctx.lineWidth = 5;
   ctx.beginPath();
   ctx.roundRect(bookX, bookY, bookW, bookH, 10);
   ctx.fill();
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(107,74,47,0.5)';
-  ctx.lineWidth = 1;
+  ctx.save();
+  ctx.beginPath(); ctx.roundRect(bookX, bookY, bookW, bookH, 10); ctx.clip();
+  for (let i = 0; i < 130; i++) {
+    const px = bookX + hash01(i * 3 + 1) * bookW;
+    const py = bookY + hash01(i * 3 + 2) * bookH;
+    ctx.fillStyle = i % 5 === 0 ? 'rgba(166,58,46,0.10)' : 'rgba(107,74,47,0.13)';
+    ctx.fillRect(px, py, 1 + hash01(i) * 5, 1.2);
+  }
+  const stain = ctx.createRadialGradient(bookX + bookW * 0.86, bookY + bookH * 0.9, 2,
+    bookX + bookW * 0.86, bookY + bookH * 0.9, bookW * 0.34);
+  stain.addColorStop(0, 'rgba(46,74,122,0.16)');
+  stain.addColorStop(1, 'rgba(46,74,122,0)');
+  ctx.fillStyle = stain;
+  ctx.fillRect(bookX, bookY, bookW, bookH);
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(166,58,46,0.65)';
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash([6, 4]);
   ctx.beginPath();
-  ctx.roundRect(bookX + 6, bookY + 6, bookW - 12, bookH - 12, 7);
+  ctx.roundRect(bookX + 7, bookY + 7, bookW - 14, bookH - 14, 7);
   ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#8a6a42';
+  for (const [rx, ry] of [[bookX + 12, bookY + 12], [bookX + bookW - 12, bookY + 12],
+    [bookX + 12, bookY + bookH - 12], [bookX + bookW - 12, bookY + bookH - 12]]) {
+    ctx.beginPath(); ctx.arc(rx, ry, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#4a3220'; ctx.lineWidth = 1; ctx.stroke();
+  }
   const ink = '#4a3220';
   ctx.fillStyle = ink;
   ctx.textAlign = 'left';
-  ctx.font = `bold ${Math.round(bookW * 0.055)}px Georgia, serif`;
+  ctx.font = `bold ${Math.round(u * 0.055)}px Georgia, serif`;
   const title = 'Pattern Book';
   const titleW = ctx.measureText(title).width;
   ctx.fillText(title, bookX + (bookW - titleW) / 2, bookY + 30);
-  ctx.font = `italic ${Math.round(bookW * 0.038)}px Georgia, serif`;
+  ctx.font = `italic ${Math.round(u * 0.038)}px Georgia, serif`;
   ctx.fillStyle = '#6b4a2f';
   const sub = `Cloth ${cloth.id} · ${cloth.name}`;
   ctx.fillText(sub, bookX + (bookW - ctx.measureText(sub).width) / 2, bookY + 52);
@@ -768,6 +856,10 @@ function drawPatternBook(layout, run) {
         } else {
           ctx.fillStyle = COLOURS[cellDef];
           ctx.fillRect(cx + 1, cy + 1, cell - 2, cell - 2);
+          // Warp cell (the lowered thread's own colour shows) gets
+          // vertical thread stripes; weft cells get horizontal ones.
+          if (cellDef === cloth.warpColors[c]) warpStripes(cx + 1, cy + 1, cell - 2, cell - 2);
+          else weftStripes(cx + 1, cy + 1, cell - 2, cell - 2);
         }
         ctx.strokeStyle = 'rgba(74,50,32,0.6)';
         ctx.lineWidth = 1;
@@ -800,9 +892,9 @@ function drawPatternBook(layout, run) {
   };
 
   // Dye key: pots + dips left, drawn at (x, y) heading downward.
-  const drawDyeKey = (x, y) => {
+  const drawDyeKey = (x, y, compact = false) => {
     ctx.textAlign = 'left';
-    ctx.font = `bold ${Math.round(bookW * 0.042)}px Georgia, serif`;
+    ctx.font = `bold ${Math.round(u * 0.042)}px Georgia, serif`;
     ctx.fillStyle = ink;
     ctx.fillText('Dye pots', x, y);
     let ky = y + 22;
@@ -816,11 +908,41 @@ function drawPatternBook(layout, run) {
       ctx.lineWidth = 1;
       ctx.stroke();
       ctx.fillStyle = ink;
-      ctx.font = `${Math.round(bookW * 0.04)}px Georgia, serif`;
+      ctx.font = `${Math.round(u * 0.04)}px Georgia, serif`;
       ctx.fillText(`${formatWeft(c)} · ${dips} dip${dips === 1 ? '' : 's'}`, x + 22, ky);
       ky += 22;
     }
-    return ky;
+    // Legend for the warp/weft stripes, with sample cells.
+    if (!compact) {
+      ky += 4;
+      ctx.fillStyle = COLOURS.madder;
+      ctx.fillRect(x, ky - 11, 14, 14);
+      warpStripes(x, ky - 11, 14, 14);
+      ctx.fillStyle = ink;
+      ctx.font = `${Math.round(u * 0.036)}px Georgia, serif`;
+      ctx.fillText('striped = warp shows', x + 20, ky);
+      const lx2 = x + 168;
+      ctx.fillStyle = COLOURS.madder;
+      ctx.fillRect(lx2, ky - 11, 14, 14);
+      weftStripes(lx2, ky - 11, 14, 14);
+      ctx.fillStyle = ink;
+      ctx.fillText('banded = weft shows', lx2 + 20, ky);
+      return ky + 6;
+    }
+    ky += 4;
+    ctx.fillStyle = COLOURS.madder;
+    ctx.fillRect(x, ky - 11, 14, 14);
+    warpStripes(x, ky - 11, 14, 14);
+    ctx.fillStyle = ink;
+    ctx.font = `${Math.round(u * 0.036)}px Georgia, serif`;
+    ctx.fillText('striped = warp shows', x + 20, ky);
+    ky += 20;
+    ctx.fillStyle = COLOURS.madder;
+    ctx.fillRect(x, ky - 11, 14, 14);
+    weftStripes(x, ky - 11, 14, 14);
+    ctx.fillStyle = ink;
+    ctx.fillText('banded = weft shows', x + 20, ky);
+    return ky + 6;
   };
 
   // M4 depth readout — the Treadle & Ledger, unlocked from the
@@ -830,26 +952,28 @@ function drawPatternBook(layout, run) {
   const drawDepth = (x, y, compact = false) => {
     const st = orderStatus(run);
     ctx.fillStyle = ink;
-    ctx.font = `bold ${compact ? 14 : Math.round(bookW * 0.042)}px Georgia, serif`;
+    ctx.font = `bold ${compact ? Math.round(u * 0.04) : Math.round(u * 0.042)}px Georgia, serif`;
     ctx.textAlign = 'left';
-    ctx.fillText('Treadle & Ledger', x, y);
+    ctx.fillText(compact ? 'Ledger' : 'Treadle & Ledger', x, y);
     const lines = [];
-    if (st.treadles.length === 0) lines.push(compact ? 'No treadle — all free.' : 'No treadle — every thread is free.');
+    if (st.treadles.length === 0) lines.push(compact ? 'No treadle.' : 'No treadle — every thread is free.');
     for (const p of st.treadles) {
-      lines.push(compact ? `Thread ${p.driver + 1} pulls ${p.follower + 1}.`
+      lines.push(compact ? `${p.driver + 1} pulls ${p.follower + 1}.`
         : `Thread ${p.driver + 1} pulls thread ${p.follower + 1}.`);
     }
-    lines.push(compact ? `Order ${st.rowsWoven}/${st.rowsTotal} · due in ${st.turnsLeft}.`
+    lines.push(compact ? `Order ${st.rowsWoven}/${st.rowsTotal} · due ${st.turnsLeft}.`
       : `Order: ${st.rowsWoven}/${st.rowsTotal} rows · due in ${st.turnsLeft} turns.`);
     lines.push(st.faults > 0
-      ? (compact ? `Faults: ${st.faults} — unpick.` : `Faults standing: ${st.faults} — unpick to finish.`)
-      : (compact ? `No faults · ${st.dipsLeft} dips left.` : `No faults standing · ${st.dipsLeft} dips left.`));
-    if (st.choiceRows > 0) {
-      lines.push(compact ? `${st.choiceRows} choice row${st.choiceRows === 1 ? '' : 's'}, either colour.`
-        : `${st.choiceRows} choice row${st.choiceRows === 1 ? '' : 's'} take either colour.`);
+      ? (compact ? `Faults: ${st.faults}.` : `Faults standing: ${st.faults} — unpick to finish.`)
+      : (compact ? `No faults · ${st.dipsLeft} dips.` : `No faults standing · ${st.dipsLeft} dips left.`));
+    // M5: name each choice row and its two colours outright.
+    for (const cd of st.choiceDetail || []) {
+      const pair = cd.colours.map(formatWeft).join(' or ');
+      lines.push(compact ? `R${cd.row + 1}: ${cd.colours.map(formatWeft).join('/')}.`
+        : `Row ${cd.row + 1} takes ${pair}.`);
     }
-    let ly = y + (compact ? 18 : 20);
-    ctx.font = `${compact ? 12.5 : Math.round(bookW * 0.038)}px Georgia, serif`;
+    let ly = y + (compact ? Math.round(u * 0.055) : 20);
+    ctx.font = `${compact ? Math.round(u * 0.034) : Math.round(u * 0.038)}px Georgia, serif`;
     for (const line of lines) {
       ctx.fillStyle = '#c08a2d';
       ctx.save();
@@ -859,14 +983,14 @@ function drawPatternBook(layout, run) {
       ctx.restore();
       ctx.fillStyle = ink;
       ctx.fillText(line, x + 16, ly);
-      ly += compact ? 17 : 19;
+      ly += compact ? Math.round(u * 0.052) : 19;
     }
     return ly;
   };
 
   if (portrait) {
     // Horizontal strip: grid left, dye key middle, ledger right.
-    const cell = Math.max(14, Math.min(26,
+    const cell = Math.max(14, Math.min(36,
       Math.floor((bookW * 0.36) / cloth.cols),
       Math.floor((bookH - 70) / cloth.rows)));
     const gx = bookX + 18;
@@ -874,17 +998,17 @@ function drawPatternBook(layout, run) {
     const grid = drawGrid(gx, gy, cell);
     const keyX = gx + grid.w + 30;
     const keyY = gy + 16;
-    drawDyeKey(keyX, keyY);
-    const secX = keyX + 178;
-    if (secX + 150 <= bookX + bookW - 8) drawDepth(secX, keyY, true);
+    drawDyeKey(keyX, keyY, true);
+    const secX = keyX + Math.round(u * 0.32);
+    if (secX + 130 <= bookX + bookW - 8) drawDepth(secX, keyY, true);
   } else {
     // Vertical stack, with the grid cell sized to fit the panel:
     // title block (66) + grid + gap (30) + key block (88) +
     // depth block (~120: title + up to 5 ledger lines) + pad must
     // fit inside bookH, clear of the panel border.
-    const cell = Math.max(14, Math.min(30,
-      Math.floor((bookW - 48) / cloth.cols),
-      Math.floor((bookH - 312) / cloth.rows)));
+    const cell = Math.max(14, Math.min(52,
+      Math.floor((bookW - 64) / cloth.cols),
+      Math.floor((bookH - 342) / cloth.rows)));
     const gx = bookX + (bookW - cell * cloth.cols) / 2;
     const gy = bookY + 66;
     const grid = drawGrid(gx, gy, cell);
@@ -910,6 +1034,41 @@ function draw(run, dt) {
   for (let y = 60; y < H; y += 46) {
     ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
   }
+  // Plank knots + grain streaks, fixed by hash so the wall is stable.
+  for (let i = 0; i < 46; i++) {
+    const kx = hash01(i * 7 + 1) * W;
+    const ky = 40 + hash01(i * 7 + 2) * (H * 0.78);
+    ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+    ctx.beginPath(); ctx.ellipse(kx, ky, 4 + hash01(i) * 5, 2.4, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(232,220,195,0.05)';
+    ctx.beginPath(); ctx.moveTo(kx - 30, ky + 7); ctx.lineTo(kx + 34, ky + 7); ctx.stroke();
+  }
+  // Floor boards + a striped woven rug under the loom.
+  const floorY = H * 0.885;
+  ctx.fillStyle = '#2b1d12';
+  ctx.fillRect(0, floorY, W, H - floorY);
+  ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+  for (let x = 0; x < W; x += 92) {
+    ctx.beginPath(); ctx.moveTo(x, floorY); ctx.lineTo(x - 26, H); ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(232,220,195,0.10)';
+  ctx.beginPath(); ctx.moveTo(0, floorY); ctx.lineTo(W, floorY); ctx.stroke();
+  {
+    const rugW = Math.min(W * 0.62, 860);
+    const rugX = (W - rugW) / 2 - W * 0.06;
+    const stripes = ['#a63a2e', '#c08a2d', '#2e4a7a', '#e8dcc3', '#a63a2e', '#6b4a2f'];
+    const rh = (H - floorY) * 0.72;
+    stripes.forEach((col, i) => {
+      ctx.fillStyle = col;
+      ctx.globalAlpha = 0.32;
+      ctx.fillRect(rugX, floorY + 6 + (rh / stripes.length) * i, rugW, rh / stripes.length - 1);
+    });
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = 'rgba(232,220,195,0.55)';
+    for (let fx = rugX - 8; fx < rugX; fx += 3) {
+      ctx.beginPath(); ctx.moveTo(fx, floorY + 8); ctx.lineTo(fx - 4, floorY + 8 + rh); ctx.stroke();
+    }
+  }
   // Hearth glow, bottom-left, flickering.
   const flick = 0.85 + 0.15 * Math.sin(now * 3.1) * Math.sin(now * 1.7 + 2);
   const hearth = ctx.createRadialGradient(0, H, 0, 0, H, Math.max(W, H) * 0.45);
@@ -929,6 +1088,68 @@ function draw(run, dt) {
     ctx.fill();
   }
   ctx.globalAlpha = 1;
+  // Stone hearth, bottom-left: arch, mantel, logs, living flames.
+  {
+    const fw = Math.min(152, W * 0.12);
+    const fh = Math.min(210, H * 0.3);
+    const fx = 0;
+    const fy = H - fh;
+    ctx.fillStyle = '#4c3a2c';
+    ctx.fillRect(fx, fy, fw, fh);
+    for (let i = 0; i < 26; i++) {
+      const sx = fx + hash01(i * 5 + 1) * (fw - 26);
+      const sy = fy + hash01(i * 5 + 2) * (fh - 18);
+      ctx.fillStyle = i % 3 ? 'rgba(0,0,0,0.18)' : 'rgba(232,220,195,0.10)';
+      ctx.beginPath(); ctx.roundRect(sx, sy, 22 + hash01(i) * 16, 12, 5); ctx.fill();
+    }
+    ctx.fillStyle = '#6b4a2f';
+    ctx.fillRect(fx - 4, fy - 10, fw + 16, 14); // mantel beam
+    ctx.fillStyle = '#7d5a3a';
+    ctx.fillRect(fx - 4, fy - 10, fw + 16, 4);
+    // Candle + jar on the mantel.
+    ctx.fillStyle = '#e8dcc3';
+    ctx.fillRect(fx + 24, fy - 34, 7, 24);
+    const cf = 0.8 + 0.2 * Math.sin(now * 9);
+    ctx.fillStyle = `rgba(224,150,48,${cf})`;
+    ctx.beginPath(); ctx.ellipse(fx + 27.5, fy - 40, 3.4, 6.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#2e4a7a';
+    ctx.beginPath(); ctx.roundRect(fx + 48, fy - 30, 16, 20, 4); ctx.fill();
+    // Firebox arch.
+    const ax = fx + fw * 0.16;
+    const aw = fw * 0.68;
+    const ay = fy + fh * 0.3;
+    ctx.fillStyle = '#170d07';
+    ctx.beginPath();
+    ctx.moveTo(ax, H);
+    ctx.lineTo(ax, ay + aw * 0.4);
+    ctx.quadraticCurveTo(ax + aw / 2, ay - aw * 0.34, ax + aw, ay + aw * 0.4);
+    ctx.lineTo(ax + aw, H);
+    ctx.closePath(); ctx.fill();
+    // Logs + embers + layered flames.
+    ctx.fillStyle = '#3d2817';
+    ctx.save();
+    ctx.translate(ax + aw / 2, H - 16); ctx.rotate(0.16); ctx.fillRect(-aw * 0.34, -6, aw * 0.68, 11); ctx.restore();
+    ctx.save();
+    ctx.translate(ax + aw / 2, H - 24); ctx.rotate(-0.2); ctx.fillRect(-aw * 0.3, -5, aw * 0.6, 10); ctx.restore();
+    for (let i = 0; i < 9; i++) {
+      const ex = ax + aw * (0.2 + hash01(i * 3) * 0.6);
+      ctx.fillStyle = `rgba(224,${90 + Math.round(60 * hash01(i))},40,${0.55 + 0.4 * Math.sin(now * 5 + i * 2.1)})`;
+      ctx.beginPath(); ctx.arc(ex, H - 10 - hash01(i * 7) * 12, 2.6, 0, Math.PI * 2); ctx.fill();
+    }
+    const flame = (cx, base, hgt, wid, col, ph) => {
+      const sway = Math.sin(now * 6.3 + ph) * wid * 0.35;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(cx - wid, base);
+      ctx.quadraticCurveTo(cx - wid * 0.7, base - hgt * 0.55, cx + sway, base - hgt);
+      ctx.quadraticCurveTo(cx + wid * 0.7, base - hgt * 0.55, cx + wid, base);
+      ctx.closePath(); ctx.fill();
+    };
+    const fb = H - 14;
+    flame(ax + aw * 0.5, fb, fh * 0.42 * flick, aw * 0.3, 'rgba(166,58,46,0.85)', 0);
+    flame(ax + aw * 0.42, fb, fh * 0.34 * flick, aw * 0.22, 'rgba(224,120,48,0.9)', 2.2);
+    flame(ax + aw * 0.56, fb, fh * 0.26 * flick, aw * 0.15, 'rgba(240,190,90,0.95)', 4.1);
+  }
   if (!run) return;
   const cloth = run.cloth;
   const layout = computeLayout(cloth);
@@ -947,9 +1168,9 @@ function draw(run, dt) {
   // Round dusk window above the loom (landscape only: in portrait
   // the stacked HUD + toast own the top of the screen).
   if (!layout.portrait) {
-    const wx = loomCx;
-    const wy = Math.round(H * 0.085);
-    const wr = Math.min(56, Math.round(H * 0.07));
+    const wx = Math.round(W * 0.045);
+    const wy = Math.round(H * 0.30);
+    const wr = Math.min(44, Math.round(H * 0.06));
     const sky = ctx.createLinearGradient(wx, wy - wr, wx, wy + wr);
     sky.addColorStop(0, '#2e4a7a');
     sky.addColorStop(0.7, '#7a4a3a');
@@ -977,11 +1198,21 @@ function draw(run, dt) {
   // same row shrunk to one strip below the stacked HUD pills (M2
   // carry-over: the row ran off the right edge in portrait).
   {
-    const cw = layout.portrait ? Math.max(24, Math.floor((W - 48 - 11 * 6) / CLOTHS.length)) : 84;
-    const chh = layout.portrait ? Math.round(cw * 0.68) : 58;
-    const wy = layout.portrait ? Math.round(H * 0.23) : Math.round(H * 0.12);
+    // Landscape: the strip spans ONLY the loom wall (never under the
+    // pattern book or HUD pills — M4 overlap), ranks inside tiles.
+    const stripW = layout.portrait ? W - 48 : layout.bookX - 56;
+    const cw = Math.min(56, Math.max(24, Math.floor((stripW - 11 * 8) / CLOTHS.length)));
+    const chh = Math.round(cw * 0.72);
+    const wy = layout.portrait ? Math.round(H * 0.23) : Math.round(H * 0.128);
+    // Hanging rail the cloths peg from.
+    if (!layout.portrait) {
+      ctx.fillStyle = '#5a3d24';
+      ctx.fillRect(20, wy - 13, CLOTHS.length * (cw + 8) + 4, 5);
+      ctx.fillStyle = 'rgba(232,220,195,0.14)';
+      ctx.fillRect(20, wy - 13, CLOTHS.length * (cw + 8) + 4, 1.6);
+    }
     for (let ci = 0; ci < CLOTHS.length; ci++) {
-      const cx = 24 + ci * (cw + (layout.portrait ? 6 : 12));
+      const cx = 24 + ci * (cw + 8);
       const c = CLOTHS[ci];
       const best = save.best[c.id];
       if (best) {
@@ -995,24 +1226,115 @@ function draw(run, dt) {
         ctx.setLineDash([]);
         ctx.fillStyle = '#c08a2d';
         ctx.beginPath(); ctx.arc(cx + cw / 2, wy - 6, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(232,220,195,0.5)';
+        ctx.font = `bold ${Math.max(11, Math.round(chh * 0.34))}px Georgia, serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText(String(c.id), cx + cw / 2, wy + chh * 0.62);
       }
     }
   }
 
-  // Loom frame: posts, top beam, breast beam (timber + grain).
-  const postL = loomCx - (threadGap * cloth.cols) / 2 - 34;
-  const postR = loomCx + (threadGap * cloth.cols) / 2 + 34;
-  ctx.fillStyle = '#6b4a2f';
-  ctx.fillRect(postL, topBeamY - 26, 16, clothBottom - topBeamY + 56);
-  ctx.fillRect(postR, topBeamY - 26, 16, clothBottom - topBeamY + 56);
-  ctx.fillStyle = '#7d5a3a';
-  ctx.fillRect(postL - 8, topBeamY - 26, threadGap * cloth.cols + 84, 18);
-  ctx.fillRect(postL - 8, clothBottom + 14, threadGap * cloth.cols + 84, 16);
-  ctx.strokeStyle = 'rgba(0,0,0,0.35)';
-  ctx.lineWidth = 1;
-  for (let i = 0; i < 4; i++) {
-    const gy = topBeamY - 22 + i * 4;
-    ctx.beginPath(); ctx.moveTo(postL - 8, gy); ctx.lineTo(postR + 24, gy); ctx.stroke();
+  // Loom frame: authored walnut timber — posts with grain + pegged
+  // joints, a warp beam wound with spare warp, a cloth beam below.
+  const postL = loomCx - (threadGap * cloth.cols) / 2 - 38;
+  const postR = loomCx + (threadGap * cloth.cols) / 2 + 38;
+  const postBot = clothBottom + 64;
+  const timber = (x, y, w, h, vertical) => {
+    const g = vertical ? ctx.createLinearGradient(x, y, x + w, y)
+      : ctx.createLinearGradient(x, y, x, y + h);
+    g.addColorStop(0, '#7d5a3a'); g.addColorStop(0.45, '#6b4a2f'); g.addColorStop(1, '#4a3220');
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = 'rgba(30,18,8,0.5)';
+    ctx.lineWidth = 1;
+    for (let i = 1; i <= 3; i++) {
+      ctx.beginPath();
+      if (vertical) { ctx.moveTo(x + (w / 4) * i, y + 3); ctx.lineTo(x + (w / 4) * i + (hash01(x + i) - 0.5) * 3, y + h - 3); }
+      else { ctx.moveTo(x + 3, y + (h / 4) * i); ctx.lineTo(x + w - 3, y + (h / 4) * i + (hash01(y + i) - 0.5) * 2); }
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(232,220,195,0.20)';
+    ctx.beginPath();
+    if (vertical) { ctx.moveTo(x + 1.5, y); ctx.lineTo(x + 1.5, y + h); }
+    else { ctx.moveTo(x, y + 1.5); ctx.lineTo(x + w, y + 1.5); }
+    ctx.stroke();
+  };
+  // Soft shadow the loom casts on the wall/floor.
+  ctx.fillStyle = 'rgba(0,0,0,0.30)';
+  ctx.beginPath();
+  ctx.ellipse(loomCx + 14, postBot + 16, (postR - postL) / 2 + 30, 20, 0, 0, Math.PI * 2);
+  ctx.fill();
+  timber(postL, topBeamY - 34, 20, postBot - topBeamY + 34, true);
+  timber(postR, topBeamY - 34, 20, postBot - topBeamY + 34, true);
+  timber(postL - 14, topBeamY - 34, postR - postL + 48, 22, false);
+  timber(postL - 14, clothBottom + 22, postR - postL + 48, 20, false);
+  // Pegged joints + finials.
+  for (const px of [postL + 10, postR + 10]) {
+    for (const py of [topBeamY - 23, clothBottom + 32]) {
+      ctx.fillStyle = '#3d2817';
+      ctx.beginPath(); ctx.arc(px, py, 4.4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#c9a05a';
+      ctx.beginPath(); ctx.arc(px - 1, py - 1, 1.6, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = '#8a6a42';
+    ctx.beginPath(); ctx.arc(px, topBeamY - 42, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#4a3220'; ctx.lineWidth = 1.4; ctx.stroke();
+  }
+  // Warp beam roll: spare warp wound in the cloth's warp colours.
+  {
+    const rx = layout.threadX(0) - threadGap / 2;
+    const rw = threadGap * cloth.cols;
+    ctx.fillStyle = '#e8dcc3';
+    ctx.beginPath(); ctx.roundRect(rx, topBeamY - 50, rw, 17, 8); ctx.fill();
+    for (let i = 0; i < cloth.cols; i++) {
+      ctx.fillStyle = COLOURS[cloth.warpColors[i]];
+      ctx.globalAlpha = 0.75;
+      ctx.fillRect(layout.threadX(i) - threadGap / 2 + 2, topBeamY - 50, threadGap - 4, 17);
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = 'rgba(30,18,8,0.35)';
+      for (let s = 0; s < 3; s++) {
+        const sx = layout.threadX(i) - threadGap / 2 + 6 + s * (threadGap / 3.4);
+        ctx.beginPath(); ctx.moveTo(sx, topBeamY - 49); ctx.lineTo(sx, topBeamY - 34); ctx.stroke();
+      }
+    }
+    ctx.strokeStyle = '#4a3220'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(rx, topBeamY - 50, rw, 17, 8); ctx.stroke();
+  }
+  // Cloth beam roll below the woven cloth.
+  {
+    const rx = layout.threadX(0) - threadGap / 2;
+    const rw = threadGap * cloth.cols;
+    const cy = clothBottom + 48;
+    ctx.fillStyle = '#d9c8a6';
+    ctx.beginPath(); ctx.roundRect(rx, cy, rw, 17, 8); ctx.fill();
+    ctx.strokeStyle = 'rgba(107,74,47,0.55)'; ctx.lineWidth = 1;
+    for (let s = 0; s < 4; s++) {
+      ctx.beginPath(); ctx.moveTo(rx + 4, cy + 3 + s * 4); ctx.lineTo(rx + rw - 4, cy + 3 + s * 4); ctx.stroke();
+    }
+    ctx.strokeStyle = '#4a3220'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(rx, cy, rw, 17, 8); ctx.stroke();
+  }
+  // Treadle pedals under the cloth, one per tied pair (or a resting
+  // pair of pedals when the cloth has none).
+  {
+    const pedalY = Math.min(clothBottom + 80, layout.portrait ? layout.bookY - 16 : H - 90);
+    const nPed = Math.max(2, cloth.links.length * 2);
+    for (let i = 0; i < nPed; i++) {
+      const px = loomCx + (i - (nPed - 1) / 2) * 74;
+      const pressed = cloth.links.some(([d]) =>
+        Math.floor(i / 2) === cloth.links.findIndex(([dd]) => dd === d) &&
+        ((run.mask & (1 << d)) !== 0) === (i % 2 === 0));
+      ctx.save();
+      ctx.translate(px, pedalY);
+      ctx.rotate(pressed ? 0.10 : -0.05);
+      timber(-30, -5, 60, 10, false);
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(192,138,45,0.6)';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(px, pedalY - 6); ctx.lineTo(px, clothBottom + 40); ctx.stroke();
+      ctx.setLineDash([]);
+    }
   }
 
   // Warp threads: lowered threads dim, raised threads bright +
@@ -1022,14 +1344,23 @@ function draw(run, dt) {
     const tx = layout.threadX(i);
     const raised = (run.mask & (1 << i)) !== 0;
     const isLinkFollower = cloth.links.some(([, f]) => f === i);
-    ctx.strokeStyle = raised ? '#f2e8d0' : 'rgba(232,220,195,0.45)';
-    ctx.lineWidth = raised ? 4 : 2;
+    // Dyed warp reads on the loom itself (M5): the thread carries
+    // its warp colour, bright when raised, dimmed when lowered.
+    const warpCol = COLOURS[cloth.warpColors[i]];
+    ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+    ctx.lineWidth = raised ? 6 : 4;
+    ctx.beginPath(); ctx.moveTo(tx + 2, threadTop); ctx.lineTo(tx + 2, fellY); ctx.stroke();
+    ctx.strokeStyle = warpCol;
+    ctx.globalAlpha = raised ? 1 : 0.55;
+    ctx.lineWidth = raised ? 4.5 : 2.6;
     ctx.beginPath();
     ctx.moveTo(tx, threadTop);
     ctx.lineTo(tx, fellY);
     ctx.stroke();
+    ctx.globalAlpha = 1;
     // Bare warp below the woven cloth (the rows still to weave).
-    ctx.strokeStyle = 'rgba(232,220,195,0.35)';
+    ctx.strokeStyle = warpCol;
+    ctx.globalAlpha = 0.4;
     ctx.lineWidth = 1.5;
     const wovenBottom = fellY + run.rows.length * rowH;
     if (wovenBottom < clothBottom) {
@@ -1038,6 +1369,7 @@ function draw(run, dt) {
       ctx.lineTo(tx, clothBottom);
       ctx.stroke();
     }
+    ctx.globalAlpha = 1;
     // Heddle eye — bigger than M1/M2, with a faint tap halo around
     // each eye while playing so the target reads at a glance.
     const eye = threadEye(layout, i, run.mask);
@@ -1051,14 +1383,25 @@ function draw(run, dt) {
     ctx.strokeStyle = '#e8dcc3';
     ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(eye.x, eye.y, raised ? 11 : 9, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = raised ? '#f2e8d0' : '#c9b48f';
-    ctx.font = `bold ${Math.round(threadGap * 0.3)}px Georgia, serif`;
+    ctx.fillStyle = '#f7ecd2';
+    ctx.font = `900 ${Math.max(11, Math.round(threadGap * 0.17))}px Georgia, serif`;
     ctx.textAlign = 'center';
-    ctx.fillText(String(i + 1), eye.x, eye.y - 16);
+    ctx.fillText(String(i + 1), eye.x, eye.y + Math.max(4, threadGap * 0.06));
     if (feel.hoverThread === i && state.phase === 'playing') {
       ctx.strokeStyle = '#c08a2d';
       ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(eye.x, eye.y, 17, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+  // Heddle frame: two slim bars the eyes ride between.
+  {
+    const fx0 = Math.max(postL + 22, layout.threadX(0) - threadGap * 0.62);
+    const fx1 = Math.min(postR - 2, layout.threadX(cloth.cols - 1) + threadGap * 0.62);
+    for (const fy of [fellY - 66, fellY - 2]) {
+      ctx.fillStyle = 'rgba(90,61,36,0.85)';
+      ctx.fillRect(fx0, fy, fx1 - fx0, 5);
+      ctx.fillStyle = 'rgba(232,220,195,0.18)';
+      ctx.fillRect(fx0, fy, fx1 - fx0, 1.4);
     }
   }
   // Treadle links: a knotted cord between each driver and its
@@ -1091,14 +1434,28 @@ function draw(run, dt) {
     ctx.globalAlpha = 0.35 + 0.65 * popK;
     for (let c = 0; c < cloth.cols; c++) {
       const cx = layout.threadX(c) - threadGap / 2 + 2;
+      const cw2 = threadGap - 4;
       ctx.fillStyle = COLOURS[shown[c]];
-      ctx.fillRect(cx, y + 1, threadGap - 4, rowH - 2);
-      // Weave ticks: alternating weft lines + warp crossings.
-      ctx.strokeStyle = 'rgba(0,0,0,0.18)';
-      ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(cx, y + rowH * 0.33); ctx.lineTo(cx + threadGap - 4, y + rowH * 0.33); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(cx, y + rowH * 0.66); ctx.lineTo(cx + threadGap - 4, y + rowH * 0.66); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(cx + (threadGap - 4) / 2, y + 1); ctx.lineTo(cx + (threadGap - 4) / 2, y + rowH - 1); ctx.stroke();
+      ctx.fillRect(cx, y + 1, cw2, rowH - 2);
+      // Over-under weave checker, then the warp/weft stripe mark:
+      // a lowered thread's cell is striped, a raised one banded.
+      ctx.fillStyle = 'rgba(0,0,0,0.13)';
+      const sq = cw2 / 4;
+      for (let q = 0; q < 4; q++) {
+        if ((q + r) % 2 === 0) ctx.fillRect(cx + q * sq, y + 1 + rowH / 2, sq, rowH / 2 - 2);
+        else ctx.fillRect(cx + q * sq, y + 1, sq, rowH / 2 - 1);
+      }
+      ctx.fillStyle = 'rgba(255,244,214,0.10)';
+      ctx.fillRect(cx, y + 1, cw2, 3);
+      if ((row.mask & (1 << c)) === 0) warpStripes(cx, y + 1, cw2, rowH - 2);
+      else weftStripes(cx, y + 1, cw2, rowH - 2);
+    }
+    // Selvedge cords down both edges of the cloth.
+    ctx.strokeStyle = 'rgba(74,50,32,0.8)';
+    ctx.lineWidth = 2.4;
+    for (const ex of [layout.threadX(0) - threadGap / 2 + 1,
+      layout.threadX(cloth.cols - 1) + threadGap / 2 - 1]) {
+      ctx.beginPath(); ctx.moveTo(ex, y); ctx.lineTo(ex, y + rowH); ctx.stroke();
     }
     if (!row.ok) {
       // Fault snarl: jagged red seam across the row.
@@ -1154,22 +1511,30 @@ function draw(run, dt) {
       shX = side < 0 ? layout.threadX(0) - threadGap : layout.threadX(cloth.cols - 1) + threadGap;
       weft = state.run ? state.selectedWeft : state.demoWeft;
     }
-    const sw = threadGap * 0.9;
-    const sh = Math.max(16, rowH * 0.5);
+    const sw = Math.min(88, threadGap * 0.85);
+    const sh = Math.max(21, rowH * 0.62);
     const drawShuttle = (x, y, alpha) => {
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.fillStyle = '#7d5a3a';
-      ctx.strokeStyle = '#4a3220';
+      // Boat shuttle: pointed tips, hollowed cavity, pirn of weft.
+      const hull = ctx.createLinearGradient(x, y - sh / 2, x, y + sh / 2);
+      hull.addColorStop(0, '#9a7448'); hull.addColorStop(0.5, '#7d5a3a'); hull.addColorStop(1, '#54381f');
+      ctx.fillStyle = hull;
+      ctx.strokeStyle = '#3d2817';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(x - sw / 2, y - sh / 2);
-      ctx.lineTo(x + sw / 2, y - sh / 2);
-      ctx.lineTo(x + sw * 0.32, y + sh / 2);
-      ctx.lineTo(x - sw * 0.32, y + sh / 2);
+      ctx.moveTo(x - sw / 2, y);
+      ctx.quadraticCurveTo(x - sw * 0.28, y - sh * 0.62, x, y - sh * 0.52);
+      ctx.quadraticCurveTo(x + sw * 0.28, y - sh * 0.62, x + sw / 2, y);
+      ctx.quadraticCurveTo(x + sw * 0.28, y + sh * 0.62, x, y + sh * 0.52);
+      ctx.quadraticCurveTo(x - sw * 0.28, y + sh * 0.62, x - sw / 2, y);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+      ctx.fillStyle = 'rgba(30,18,8,0.55)';
+      ctx.beginPath();
+      ctx.ellipse(x, y, sw * 0.34, sh * 0.34, 0, 0, Math.PI * 2);
+      ctx.fill();
       ctx.fillStyle = COLOURS[weft];
       ctx.beginPath();
       ctx.ellipse(x, y, sw * 0.28, sh * 0.28, 0, 0, Math.PI * 2);
@@ -1181,11 +1546,61 @@ function draw(run, dt) {
     };
     for (const g of trail) drawShuttle(g.x, rowY, Math.max(0.08, g.alpha));
     const bob = feel.throwAnim ? 0 : Math.sin(now * 2.2) * 2;
-    drawShuttle(shX, rowY + bob, 1);
+    drawShuttle(Math.max(56, Math.min(W - 56, shX)), rowY + bob, 1);
   }
 
   // Pattern book (target pattern + dye key + Treadle & Ledger).
   drawPatternBook(layout, run);
+  if (!layout.portrait) {
+    // Oil lamp glow spilling over the pattern book.
+    const lx = layout.bookX + layout.bookW - 6;
+    const ly = layout.bookY - 16;
+    const lamp = ctx.createRadialGradient(lx, ly, 2, lx, ly, layout.bookW * 0.85);
+    lamp.addColorStop(0, `rgba(240,190,90,${0.30 * flick})`);
+    lamp.addColorStop(1, 'rgba(240,190,90,0)');
+    ctx.fillStyle = lamp;
+    ctx.fillRect(layout.bookX - 40, layout.bookY - 60, layout.bookW + 80, layout.bookH + 80);
+    ctx.fillStyle = '#4a3220';
+    ctx.beginPath(); ctx.ellipse(lx, ly + 8, 13, 6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = `rgba(240,190,90,${0.85 * flick})`;
+    ctx.beginPath(); ctx.ellipse(lx, ly - 2, 4.5, 9, 0, 0, Math.PI * 2); ctx.fill();
+    // Dye shelf under the book: jars + folded cloths.
+    const shelfY = layout.bookY + layout.bookH + 34;
+    if (shelfY < H - 96) {
+      ctx.fillStyle = '#5a3d24';
+      ctx.fillRect(layout.bookX + 6, shelfY, layout.bookW - 12, 8);
+      ctx.fillStyle = 'rgba(232,220,195,0.16)';
+      ctx.fillRect(layout.bookX + 6, shelfY, layout.bookW - 12, 2);
+      const jars = ['madder', 'indigo', 'ochre'];
+      jars.forEach((jc, i) => {
+        const jx = layout.bookX + 34 + i * 62;
+        ctx.fillStyle = '#8a6a42';
+        ctx.beginPath(); ctx.roundRect(jx - 17, shelfY - 40, 34, 40, 7); ctx.fill();
+        ctx.fillStyle = COLOURS[jc];
+        ctx.beginPath(); ctx.ellipse(jx, shelfY - 38, 14, 5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#4a3220'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.roundRect(jx - 17, shelfY - 40, 34, 40, 7); ctx.stroke();
+        ctx.fillStyle = 'rgba(255,244,214,0.25)';
+        ctx.fillRect(jx - 12, shelfY - 34, 5, 28);
+      });
+      // Folded finished cloths stacked beside the jars.
+      const foldCols = ['#a63a2e', '#e8dcc3', '#2e4a7a'];
+      foldCols.forEach((fc, i) => {
+        const fy2 = shelfY - 13 - i * 13;
+        ctx.fillStyle = fc;
+        ctx.beginPath(); ctx.roundRect(layout.bookX + layout.bookW - 118, fy2, 96, 12, 4); ctx.fill();
+        ctx.strokeStyle = 'rgba(30,18,8,0.4)'; ctx.lineWidth = 1; ctx.stroke();
+      });
+    }
+  }
+  // Vignette: lamplight falls off at the cottage corners.
+  {
+    const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.42, W / 2, H / 2, Math.max(W, H) * 0.78);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, 'rgba(8,4,2,0.42)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, W, H);
+  }
 
   // Particles (screen space).
   for (const p of feel.particles) {

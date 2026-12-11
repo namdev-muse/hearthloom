@@ -1,4 +1,4 @@
-// Hearthloom v0.4.0 — pure simulation core (no DOM, no Canvas).
+// Hearthloom v0.5.0 — pure simulation core (no DOM, no Canvas).
 //
 // A 2D loom-weaving puzzle: warp threads run down a cottage loom.
 // Each turn the player does ONE thing — toggle ONE warp thread
@@ -48,7 +48,7 @@
 // shed mask x rows woven x dye x woven-row correctness) certifies
 // each cloth's par turns.
 
-export const VERSION = '0.4.0';
+export const VERSION = '0.5.0';
 
 export const COLOURS = {
   linen: '#e8dcc3',
@@ -510,6 +510,17 @@ export function choiceRowCount(cloth) {
   return cloth.pattern.filter((row) => row.some((cell) => Array.isArray(cell))).length;
 }
 
+// M5: which rows are choice rows and which two colours each takes,
+// so the ledger can name them (state only, never advice).
+export function choiceRowsDetail(cloth) {
+  const out = [];
+  cloth.pattern.forEach((row, r) => {
+    const cell = row.find((c) => Array.isArray(c));
+    if (cell) out.push({ row: r, colours: [...cell] });
+  });
+  return out;
+}
+
 export function orderStatus(run) {
   return {
     rowsWoven: run.rows.length,
@@ -521,6 +532,7 @@ export function orderStatus(run) {
     faults: faultsPending(run),
     dipsLeft: WEFTS.reduce((n, c) => n + (run.dye[c] || 0), 0),
     choiceRows: choiceRowCount(run.cloth),
+    choiceDetail: choiceRowsDetail(run.cloth),
     treadles: treadlePairs(run.cloth),
   };
 }

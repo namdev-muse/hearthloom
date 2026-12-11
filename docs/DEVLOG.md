@@ -5,7 +5,7 @@
 - Release-only bump from the playtested v0.5.0 build: version strings (package.json, physics.js VERSION + header, game.js header, test version assertions), README status, refreshed screenshots, this entry. No gameplay, feel or UI code changes.
 - PEAK gate: visual scorecard avg 2.7, no category below 2 (art direction 3, pieces 3, constraints 2, rewards 2, world 3, materials 3, lighting 3, VFX/motion 2, UI/HUD 3, performance 3), re-confirmed on the M6 size sweep.
 - Verification (local): smoke 239/239, bot gates all pass (decision bot clears all 12 cloths at par 7→30; random-act 0/500, no-input, greedy, dye-blind, link-blind and throw-first-colour all fail C2–C12), headless render check PASS, tail check PASS, size sweep PASS at 1280x720 / 2560x1080 / 1080x2340 inspected by eye (incl. C12 late-game).
-- Final live playthrough on the pushed v1.0.0: pending — filled in after the live check, before the release tag.
+- Final live playthrough on the pushed v1.0.0 (2026-12-11 ~14:35 +07, live site, discrete keys only): **FUN GO**. Cloth 1 complete at par 7, Rank S, 1450; Cloth 12 complete at par 30, Rank S, 1950, “All Cloths Woven” — ledger names “Row 3 takes Madder or Ochre” / “Row 7 takes Madder or Indigo”, wall strip shows S badges, no dead buttons or unreadable elements. CI run #26 on the final tree: Validate + Deploy both PASSED. PEAK gate met — release tag v1.0.0 published on main.
 
 ## v0.5.0 — M5 Graphics/Menu Max-Out (2026-12-11, 12:20 milestone run)
 

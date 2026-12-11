@@ -48,7 +48,7 @@
 // shed mask x rows woven x dye x woven-row correctness) certifies
 // each cloth's par turns.
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 
 export const COLOURS = {
   linen: '#e8dcc3',
@@ -491,6 +491,12 @@ function followerOf(cloth, i) {
     if (follower === i) return driver;
   }
   return -1;
+}
+
+// The driver thread for a follower (or -1): the denial message names
+// the driver the player must pull instead, so the reason is actionable.
+export function driverOf(cloth, i) {
+  return followerOf(cloth, i);
 }
 
 // Toggle ONE warp thread (1 turn). Toggling a driver flips its

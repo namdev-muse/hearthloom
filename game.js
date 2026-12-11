@@ -1,9 +1,9 @@
-// Hearthloom v0.2.0 — game shell (Canvas 2D rendering, screens, feel).
+// Hearthloom v0.3.0 — game shell (Canvas 2D rendering, screens, feel).
 // Pure sim lives in physics.js; this file owns presentation + input.
 import {
   VERSION, COLOURS, WEFTS, CLOTHS, clothById, startRun, createRun,
   toggle, throwShuttle, unpick, solveFrom, rankFor, rowsWoven, rowsOk,
-  faultsPending, wovenRow,
+  faultsPending, wovenRow, driverOf,
 } from './physics.js';
 
 const SAVE_KEY = 'hearthloom-save-v1';
@@ -76,30 +76,42 @@ const sfx = {
   fault() { tone(140, 0.25, 'sawtooth', 0.2, 0, 70); tone(90, 0.3, 'square', 0.14, 0.05, 50); }, // low thud
   unpick() { tone(420, 0.16, 'triangle', 0.14, 0, 160); },
   denied() { tone(160, 0.16, 'sawtooth', 0.14); },
+  restart() { tone(300, 0.18, 'triangle', 0.14, 0, 520); tone(520, 0.14, 'sine', 0.1, 0.08); }, // fresh warp sweep
   win() { [392, 494, 587, 784].forEach((f, i) => tone(f, 0.24, 'triangle', 0.18, i * 0.09)); },
   lose() { tone(220, 0.3, 'sawtooth', 0.16); tone(147, 0.4, 'sawtooth', 0.14, 0.12); },
 };
-// Warm hearth-side chords; the lift rises as rows are woven.
+// Warm hearth-side chords; the lift rises as rows are woven:
+// 1 = no rows yet, 2 = under half woven, 3 = past half (octave up +
+// a quiet fifth joins), 4 = cloth complete (a third joins too).
 const CHORDS = [[196, 246.9, 293.7], [174.6, 220, 261.6], [146.8, 196, 246.9], [164.8, 220, 261.6]];
 function musicLift() {
   const run = state.run || state.demoRun;
   const rows = run ? rowsWoven(run) : 0;
-  return rows === 0 ? 1 : rows === 1 ? 2 : 4;
+  if (rows === 0) return 1;
+  const frac = rows / run.cloth.rows;
+  if (frac >= 1) return 4;
+  if (frac >= 0.5) return 3;
+  return 2;
+}
+function musicNote(freq, vol, dur = 0.5) {
+  const t = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  osc.type = 'sine';
+  osc.frequency.value = freq;
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  osc.connect(g); g.connect(masterGain);
+  osc.start(t); osc.stop(t + dur + 0.05);
 }
 function musicTick() {
   if (!audioCtx || !save.settings.music || save.settings.muted) return;
   const chord = CHORDS[Math.floor(musicStep / 4) % CHORDS.length];
   const lift = musicLift();
-  const note = chord[musicStep % chord.length] * lift;
-  const t = audioCtx.currentTime;
-  const osc = audioCtx.createOscillator();
-  const g = audioCtx.createGain();
-  osc.type = 'sine';
-  osc.frequency.value = note;
-  g.gain.setValueAtTime(0.05, t);
-  g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
-  osc.connect(g); g.connect(masterGain);
-  osc.start(t); osc.stop(t + 0.55);
+  const note = chord[musicStep % chord.length] * (lift >= 3 ? 2 : 1);
+  musicNote(note, 0.05);
+  if (lift >= 3) musicNote(note * 1.5, 0.025); // the fifth joins past half
+  if (lift >= 4) musicNote(note * 1.25, 0.02); // the third joins on the last row
   musicStep++;
 }
 function setMusic(on) {
@@ -144,7 +156,7 @@ const feel = {
   // bundle within the same frame as the input (or, for weave/fault,
   // the frame the shuttle finishes crossing); the render check
   // asserts these move so no event can silently go dead.
-  fxCounts: { toggle: 0, throw: 0, weave: 0, fault: 0, unpick: 0, clear: 0, fail: 0, denied: 0 },
+  fxCounts: { toggle: 0, throw: 0, weave: 0, fault: 0, unpick: 0, clear: 0, fail: 0, denied: 0, restart: 0 },
 };
 let dprCap = 2;
 let fpsLowT = 0;
@@ -239,6 +251,12 @@ function startCloth(id) {
 
 function restartCurrent() {
   startCloth(state.clothId);
+  // Restart bundle: a fresh-warp sweep + toast, so restarting reads
+  // as an action, not a silent reset.
+  feel.fxCounts.restart++;
+  sfx.restart();
+  feel.trauma = Math.min(1, feel.trauma + 0.05);
+  toast(`Fresh warp — ${state.run.cloth.name} again.`, 2200);
 }
 
 const FAIL_TITLES = { budget: 'Out of Turns' };
@@ -338,7 +356,10 @@ function updateHud() {
   fill.style.width = `${Math.max(0, (left / run.cloth.budget) * 100)}%`;
   fill.classList.toggle('low', left <= 2);
   $('hud-weft').textContent = `Weft: ${formatWeft(state.selectedWeft)}`;
-  $('hud-score').textContent = `Score ${run.score}`;
+  // Running score: clean rows are worth 100 each, so the HUD tally
+  // tracks the Rows part of the final score while the cloth is live;
+  // the final Clear + Efficiency parts land at the win.
+  $('hud-score').textContent = `Score ${run.phase === 'playing' ? rowsOk(run) * 100 : run.score}`;
   for (const c of WEFTS) {
     const btn = $('btn-pot-' + c);
     const dips = run.dye[c] || 0;
@@ -363,9 +384,15 @@ function tryToggle(i) {
   if (!ok) {
     feel.fxCounts.denied++;
     sfx.denied();
+    feel.trauma = Math.min(1, feel.trauma + 0.05); // denied inputs thud, never vanish
     // Every denied toggle names its reason — never silence
-    // (Tide lesson). Covers the end-of-run delay too.
-    if (run.deniedReason === 'linked') toast(`Thread ${i} is tied to its treadle — pull thread 0 instead.`);
+    // (Tide lesson). Covers the end-of-run delay too. A linked
+    // follower names the driver to pull instead.
+    if (run.deniedReason === 'linked') {
+      const d = driverOf(run.cloth, i);
+      toast(d >= 0 ? `Thread ${i + 1} is tied to its treadle — pull thread ${d + 1} instead.`
+        : `Thread ${i + 1} is tied to its treadle.`);
+    }
     else if (run.deniedReason === 'budget') toast('No turns left.');
     else if (run.phase !== 'playing') toast('Cloth over.');
     else toast('That thread is not on the loom.');
@@ -396,6 +423,7 @@ function tryThrow(colour) {
   if (!ok) {
     feel.fxCounts.denied++;
     sfx.denied();
+    feel.trauma = Math.min(1, feel.trauma + 0.05); // denied inputs thud, never vanish
     if (run.deniedReason === 'dye') toast(`The ${weft} pot is empty.`);
     else if (run.deniedReason === 'budget') toast('No turns left.');
     else if (run.rows.length >= run.cloth.rows) toast('Cloth fully woven — unpick the fault row to fix it.');
@@ -450,6 +478,7 @@ function tryUnpick() {
   if (!ok) {
     feel.fxCounts.denied++;
     sfx.denied();
+    feel.trauma = Math.min(1, feel.trauma + 0.05); // denied inputs thud, never vanish
     if (run.deniedReason === 'unpick') toast('Nothing woven to unpick yet.');
     else if (run.deniedReason === 'budget') toast('No turns left.');
     else if (run.phase !== 'playing') toast('Cloth over.');
@@ -515,7 +544,9 @@ canvas.addEventListener('click', (ev) => {
   const y = ev.clientY * (canvas.height / window.innerHeight);
   for (let i = 0; i < state.run.cloth.cols; i++) {
     const tx = layout.threadX(i);
-    if (Math.abs(x - tx) <= layout.threadGap * 0.45 &&
+    // Tap target spans the full half-gap either side, so the whole
+    // thread column is tappable (M3: small targets were a carry-over).
+    if (Math.abs(x - tx) <= layout.threadGap * 0.5 &&
         y >= layout.topBeamY - 30 && y <= layout.clothBottom + 10) {
       tryToggle(i);
       return;
@@ -530,7 +561,7 @@ canvas.addEventListener('mousemove', (ev) => {
   feel.hoverThread = -1;
   for (let i = 0; i < state.run.cloth.cols; i++) {
     const tx = layout.threadX(i);
-    if (Math.abs(x - tx) <= layout.threadGap * 0.45 &&
+    if (Math.abs(x - tx) <= layout.threadGap * 0.5 &&
         y >= layout.topBeamY - 30 && y <= layout.clothBottom + 10) {
       feel.hoverThread = i;
       return;
@@ -927,16 +958,19 @@ function draw(run, dt) {
   }
 
   // Finished cloths hung on the wall (world-visible progression).
+  // Landscape: a full row of mini cloths with ranks. Portrait: the
+  // same row shrunk to one strip below the stacked HUD pills (M2
+  // carry-over: the row ran off the right edge in portrait).
   {
-    const cw = 84;
-    const chh = 58;
-    const wy = Math.round(H * 0.12);
+    const cw = layout.portrait ? Math.max(24, Math.floor((W - 48 - 11 * 6) / CLOTHS.length)) : 84;
+    const chh = layout.portrait ? Math.round(cw * 0.68) : 58;
+    const wy = layout.portrait ? Math.round(H * 0.23) : Math.round(H * 0.12);
     for (let ci = 0; ci < CLOTHS.length; ci++) {
-      const cx = 24 + ci * (cw + 12);
+      const cx = 24 + ci * (cw + (layout.portrait ? 6 : 12));
       const c = CLOTHS[ci];
       const best = save.best[c.id];
       if (best) {
-        drawMiniCloth(cx, wy, cw, chh, c, best.rank);
+        drawMiniCloth(cx, wy, cw, chh, c, layout.portrait ? null : best.rank);
       } else {
         // An empty peg: the cloth to come.
         ctx.strokeStyle = 'rgba(232,220,195,0.4)';
@@ -989,21 +1023,27 @@ function draw(run, dt) {
       ctx.lineTo(tx, clothBottom);
       ctx.stroke();
     }
-    // Heddle eye.
+    // Heddle eye — bigger than M1/M2, with a faint tap halo around
+    // each eye while playing so the target reads at a glance.
     const eye = threadEye(layout, i, run.mask);
+    if (state.phase === 'playing') {
+      ctx.strokeStyle = 'rgba(232,220,195,0.22)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(eye.x, eye.y, layout.threadGap * 0.38, 0, Math.PI * 2); ctx.stroke();
+    }
     ctx.fillStyle = isLinkFollower ? '#c08a2d' : '#6b4a2f';
-    ctx.beginPath(); ctx.arc(eye.x, eye.y, raised ? 9 : 7, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(eye.x, eye.y, raised ? 11 : 9, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#e8dcc3';
     ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(eye.x, eye.y, raised ? 9 : 7, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(eye.x, eye.y, raised ? 11 : 9, 0, Math.PI * 2); ctx.stroke();
     ctx.fillStyle = raised ? '#f2e8d0' : '#c9b48f';
-    ctx.font = `bold ${Math.round(threadGap * 0.28)}px Georgia, serif`;
+    ctx.font = `bold ${Math.round(threadGap * 0.3)}px Georgia, serif`;
     ctx.textAlign = 'center';
-    ctx.fillText(String(i + 1), eye.x, eye.y - 14);
+    ctx.fillText(String(i + 1), eye.x, eye.y - 16);
     if (feel.hoverThread === i && state.phase === 'playing') {
       ctx.strokeStyle = '#c08a2d';
       ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(eye.x, eye.y, 14, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(eye.x, eye.y, 17, 0, Math.PI * 2); ctx.stroke();
     }
   }
   // Treadle link: a cord between driver 0 and follower 1.
@@ -1070,10 +1110,13 @@ function draw(run, dt) {
   }
 
   // Shuttle: a wooden boat carrying the weft, crossing the fell line.
+  // Mid-crossing it leaves a fading trail (anticipation -> impact);
+  // at rest it bobs gently on its side of the loom.
   {
     const rowY = fellY + Math.min(run.rows.length, cloth.rows - 1) * rowH + rowH / 2;
     let shX;
     let weft = state.selectedWeft;
+    let trail = []; // ghost positions behind the crossing shuttle
     if (feel.throwAnim) {
       const a = feel.throwAnim;
       const k = Math.min(1, a.t / a.dur);
@@ -1082,6 +1125,11 @@ function draw(run, dt) {
       const x1 = a.dir > 0 ? layout.threadX(cloth.cols - 1) + threadGap : layout.threadX(0) - threadGap;
       shX = x0 + (x1 - x0) * ease;
       weft = a.weft;
+      for (const lag of [0.18, 0.36]) {
+        const kk = Math.max(0, k - lag);
+        const ee = kk * kk * (3 - 2 * kk);
+        trail.push({ x: x0 + (x1 - x0) * ee, alpha: 0.3 - lag * 0.55 });
+      }
     } else {
       const side = state.shuttleSide;
       shX = side < 0 ? layout.threadX(0) - threadGap : layout.threadX(cloth.cols - 1) + threadGap;
@@ -1089,24 +1137,32 @@ function draw(run, dt) {
     }
     const sw = threadGap * 0.9;
     const sh = Math.max(16, rowH * 0.5);
-    ctx.fillStyle = '#7d5a3a';
-    ctx.strokeStyle = '#4a3220';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(shX - sw / 2, rowY - sh / 2);
-    ctx.lineTo(shX + sw / 2, rowY - sh / 2);
-    ctx.lineTo(shX + sw * 0.32, rowY + sh / 2);
-    ctx.lineTo(shX - sw * 0.32, rowY + sh / 2);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = COLOURS[weft];
-    ctx.beginPath();
-    ctx.ellipse(shX, rowY, sw * 0.28, sh * 0.28, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#4a3220';
-    ctx.lineWidth = 1;
-    ctx.stroke();
+    const drawShuttle = (x, y, alpha) => {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = '#7d5a3a';
+      ctx.strokeStyle = '#4a3220';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x - sw / 2, y - sh / 2);
+      ctx.lineTo(x + sw / 2, y - sh / 2);
+      ctx.lineTo(x + sw * 0.32, y + sh / 2);
+      ctx.lineTo(x - sw * 0.32, y + sh / 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = COLOURS[weft];
+      ctx.beginPath();
+      ctx.ellipse(x, y, sw * 0.28, sh * 0.28, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#4a3220';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
+    };
+    for (const g of trail) drawShuttle(g.x, rowY, Math.max(0.08, g.alpha));
+    const bob = feel.throwAnim ? 0 : Math.sin(now * 2.2) * 2;
+    drawShuttle(shX, rowY + bob, 1);
   }
 
   // Pattern book (target pattern + dye key + locked "?" slots).
@@ -1319,6 +1375,7 @@ window.__hearthloom = {
   }),
   audio: () => ({ ...audioState, musicOn: save.settings.music, lift: musicLift() }),
   startCloth,
+  restart: () => restartCurrent(),
   toggle: (i) => tryToggle(i),
   throwShuttle: (colour) => tryThrow(colour),
   unpick: () => tryUnpick(),

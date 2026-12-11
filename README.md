@@ -2,7 +2,7 @@
 
 A 2D loom-weaving puzzle. Set the shed on a cottage loom, throw the shuttle, and weave every pattern cloth before the turn budget runs out — while the dye pots run dry and the linked threads decide the day.
 
-**Status:** v0.2.0 (M2 level craft) — live on GitHub Pages. 12 cloths, solver pars 7 → 30.
+**Status:** v0.3.0 (M3 feel & juice) — live on GitHub Pages. 12 cloths, solver pars 7 → 30.
 
 ![Hearthloom menu](docs/screenshots/menu-1280x720.png)
 ![Hearthloom gameplay](docs/screenshots/gameplay-1280x720.png)
@@ -13,7 +13,7 @@ A 2D loom-weaving puzzle. Set the shed on a cottage loom, throw the shuttle, and
 - A raised thread lets the weft show; a lowered thread shows the warp. Weave every row of the **pattern book** before the turns run out. A row that does not match the pattern is a **fault** — **Unpick** (**U**) pulls the last woven row out (one turn, the dye is not refunded).
 - Each dye pot holds only so many dips — a wrong-colour row wastes one, and some rows accept either of two colours, tempting you to spend the scarce colour early. Some threads share a **treadle**: pulling the driver moves its partner too, and the partner cannot be pulled on its own.
 - Score rewards clearing, rows woven, and turns to spare — the clear screen breaks the total down (Clear + Rows + Efficiency). Best score and rank are saved per cloth: **S** within 1 of par · **A** within 4 · **B** any other clear.
-- Every toggle clacks, every throw whooshes the shuttle across the fell line, faults thud with a shake and a snarl in the cloth, and clears chime with a shockwave; the generative music lifts as rows are woven, and every denied input names its reason. The HUD tracks rows, turns left, weft and score; the pattern book always shows the target, the dye left, and the next row to weave.
+- Every toggle clacks, every throw whooshes the shuttle across the fell line with a fading trail, faults thud with a shake and a snarl in the cloth, and clears chime with a shockwave; the generative music lifts as rows are woven — past half the cloth the melody jumps an octave and a fifth joins in — and every denied input names its reason, with the linked-thread denial naming the driver to pull instead. Restart has its own cue (a fresh-warp sweep and toast), the HUD score now runs live as clean rows land (100 each), and every denied input thuds softly so it reads physically. The HUD tracks rows, turns left, weft and score; the pattern book always shows the target, the dye left, and the next row to weave.
 - Keyboard: 1–6 toggle threads, Q/W/E choose dye, Space throws, U unpicks, R restarts, P pauses, M mutes. Touch: tap threads, pots and the shuttle button.
 - Settings: volume, screen-shake strength, music, sound effects, flashing effects, large text, high contrast — plus a live performance readout (fps + render scale). An FPS guard steps the render scale down automatically if the frame rate stays low.
 
